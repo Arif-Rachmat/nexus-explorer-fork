@@ -2529,37 +2529,25 @@ mod property_tests {
         }
     }
 
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     #[test]
     fn prop_mount_point_generation_uniqueness() {
-        let image_names = ["test1", "test2", "image_a", "image_b", "my_disk"];
+        #[cfg(windows)]
+        let names = ["D", "E", "F", "G", "H"];
+        #[cfg(not(windows))]
+        let names = ["test1", "test2", "image_a", "image_b", "my_disk"];
         let mut mount_points = std::collections::HashSet::new();
 
-        for name in image_names {
-            #[cfg(target_os = "windows")]
-            {
-                let path = PathBuf::from(format!("{}:\\", 'D'));
-                assert!(path.to_string_lossy().ends_with(":\\"));
-            }
-
+        for name in names {
+            #[cfg(windows)]
+            let path = PathBuf::from(format!("{name}:\\"));
             #[cfg(target_os = "macos")]
-            {
-                let mount_point = PathBuf::from(format!("/Volumes/{}", name));
-                assert!(
-                    mount_points.insert(mount_point.clone()),
-                    "Mount point {:?} should be unique",
-                    mount_point
-                );
-            }
-
+            let path = PathBuf::from(format!("/Volumes/{name}"));
             #[cfg(target_os = "linux")]
-            {
-                let mount_point = PathBuf::from(format!("/tmp/nexus_mount_{}", name));
-                assert!(
-                    mount_points.insert(mount_point.clone()),
-                    "Mount point {:?} should be unique",
-                    mount_point
-                );
-            }
+            let path = PathBuf::from(format!("/tmp/nexus_mount_{name}"));
+
+            assert!(path.is_absolute(), "{path:?}");
+            assert!(mount_points.insert(path.clone()), "duplicate {path:?}");
         }
     }
 }

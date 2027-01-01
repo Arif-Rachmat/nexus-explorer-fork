@@ -121,31 +121,6 @@ fn test_encrypted_volume_error_display() {
     assert!(err.to_string().contains("Lock failed"));
 }
 
-#[cfg(target_os = "windows")]
-mod windows_tests {
-    use super::*;
-
-    #[test]
-    fn test_normalize_drive_letter() {
-        assert_eq!(
-            super::super::encrypted_volume::normalize_drive_letter("C:"),
-            'C'
-        );
-        assert_eq!(
-            super::super::encrypted_volume::normalize_drive_letter("c:"),
-            'C'
-        );
-        assert_eq!(
-            super::super::encrypted_volume::normalize_drive_letter("C:\\"),
-            'C'
-        );
-        assert_eq!(
-            super::super::encrypted_volume::normalize_drive_letter("d"),
-            'D'
-        );
-    }
-}
-
 #[cfg(test)]
 mod property_tests {
     use super::*;

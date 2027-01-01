@@ -414,6 +414,19 @@ fn normalize_drive_letter(input: &str) -> char {
         .unwrap_or('C')
 }
 
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::normalize_drive_letter;
+
+    #[test]
+    fn test_normalize_drive_letter() {
+        assert_eq!(normalize_drive_letter("C:"), 'C');
+        assert_eq!(normalize_drive_letter("c:"), 'C');
+        assert_eq!(normalize_drive_letter("C:\\"), 'C');
+        assert_eq!(normalize_drive_letter("d"), 'D');
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn get_luks_info(device_path: &str) -> EncryptedVolumeResult<EncryptedVolumeInfo> {
     let output = std::process::Command::new("cryptsetup")
