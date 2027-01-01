@@ -215,6 +215,25 @@ mod tests {
     }
 
     #[test]
+    fn sustained_output_preserves_history_limit_and_final_text() {
+        use alacritty_terminal::grid::Dimensions;
+        let mut vt = TerminalEngine::new(PtySize::default(), &TerminalSettings::default());
+        let packet = "\x1b[32mgreen\x1b[0m 界 e\u{301}\r\n".repeat(128);
+        let start = std::time::Instant::now();
+        for _ in 0..128 {
+            assert!(vt.advance(packet.as_bytes()).is_empty());
+        }
+        eprintln!(
+            "Parsed {} bytes in {:?}",
+            packet.len() * 128,
+            start.elapsed()
+        );
+        assert_eq!(vt.term.history_size(), 10_000);
+        vt.advance(b"done");
+        assert_eq!(vt.term.grid()[vt.term.bottommost_line()][Column(0)].c, 'd');
+    }
+
+    #[test]
     fn exit_flushes_incomplete_synchronized_update() {
         let mut vt = engine();
         vt.advance(b"\x1b[?2026hfinal");
