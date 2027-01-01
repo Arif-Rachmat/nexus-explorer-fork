@@ -3564,6 +3564,7 @@ dependencies = [
  "portable-pty",
  "proptest",
  "regex",
+ "rust-embed",
  "serde",
  "serde_json",
  "sevenz-rust",

@@ -12,18 +12,30 @@ use app::Workspace;
 use models::WindowManager;
 use models::{open_with, GlobalSettings, IconCache, IconKey};
 
+#[derive(rust_embed::RustEmbed)]
+#[folder = "assets/icons/"]
+struct Icons;
+
 struct Assets {
     base: PathBuf,
 }
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        if let Some(name) = path.strip_prefix("assets/icons/") {
+            return Ok(Icons::get(name).map(|icon| icon.data));
+        }
         std::fs::read(self.base.join(path))
             .map(|data| Some(std::borrow::Cow::Owned(data)))
             .map_err(|err| err.into())
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        if path.trim_end_matches('/') == "assets/icons" {
+            return Ok(Icons::iter()
+                .map(|name| SharedString::from(name.into_owned()))
+                .collect());
+        }
         std::fs::read_dir(self.base.join(path))
             .map(|entries| {
                 entries
@@ -175,4 +187,22 @@ fn preload_default_icons() -> IconCache {
     }
 
     cache
+}
+
+#[test]
+fn bundled_icons_need_no_install_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let assets = Assets {
+        base: dir.path().into(),
+    };
+    let names = assets.list("assets/icons").unwrap();
+    for name in ["lock.svg", "file.svg", "arrow-left.svg"] {
+        assert!(names.iter().any(|item| item.as_ref() == name));
+        let bytes = assets
+            .load(&format!("assets/icons/{name}"))
+            .unwrap()
+            .unwrap();
+        assert!(std::str::from_utf8(&bytes).unwrap().contains("<svg"));
+    }
+    assert!(assets.load("assets/icons/missing.svg").unwrap().is_none());
 }
