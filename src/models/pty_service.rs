@@ -135,6 +135,7 @@ fn drive(
     let mut offset = 0;
     let mut status = None;
     let mut drained = 0;
+    let mut blocked_output = None;
     loop {
         if status.is_none() {
             status = child.try_wait()?;
@@ -142,6 +143,15 @@ fn drive(
                 child.kill()?;
                 status = Some(child.wait()?);
             }
+        }
+        // Retry a full queue without reading ahead or losing bytes. Check
+        // cancellation and reap the shell even while the UI is stalled.
+        if let Some(packet) = blocked_output.take() {
+            if let Err(flume::SendTimeoutError::Timeout(packet)) = events.send_timeout(packet, IDLE)
+            {
+                blocked_output = Some(packet);
+            }
+            continue;
         }
         // Check for exit before reading. Descendants may still hold a slave:
         // finish once the shell is reaped and its buffered bytes are drained.
@@ -155,10 +165,9 @@ fn drive(
                         return Err(io::Error::other("PTY output continued after shell exit"));
                     }
                 }
-                if events.send(PtyEvent::Output(buffer[..n].to_vec())).is_err() {
-                    if let Some(exit) = status {
-                        return Ok(exit);
-                    }
+                let packet = PtyEvent::Output(buffer[..n].to_vec());
+                if let Err(flume::TrySendError::Full(packet)) = events.try_send(packet) {
+                    blocked_output = Some(packet);
                     continue;
                 }
                 false
@@ -407,7 +416,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn termination_survives_backpressure() {
-        let (pty, events, _) = shell();
+        let (pty, events, pid) = shell();
         pty.write(b"while :; do echo 12345678901234567890; done\r")
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -416,6 +425,17 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         drop(pty);
+        // A stalled UI should not have to drain output to let the worker
+        // terminate and reap the shell. Signal zero only checks existence.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while unsafe { libc::kill(pid as i32, 0) } == 0 {
+            assert!(
+                Instant::now() < deadline,
+                "shell still present with full output queue"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
         finish(events);
     }
 
