@@ -8,9 +8,9 @@ use gpui::{
 
 use crate::models::{
     sidebar as sidebar_spacing, theme_colors, Bookmark, BookmarkId, BookmarkManager,
-    CloudStorageManager, Device, DeviceId, DeviceMonitor, DeviceType, Favorite, Favorites, NetworkLocationId,
-    NetworkSidebarState, NetworkStorageManager, SearchQuery, SmartFolder, SmartFolderId,
-    SmartFolderManager, TrashManager, WslDistribution,
+    CloudStorageManager, Device, DeviceId, DeviceMonitor, DeviceType, Favorite, Favorites,
+    NetworkLocationId, NetworkSidebarState, NetworkStorageManager, SearchQuery, SmartFolder,
+    SmartFolderId, SmartFolderManager, TrashManager, WslDistribution,
 };
 
 #[derive(Clone)]
@@ -36,13 +36,11 @@ impl SidebarItem {
     }
 }
 
-
 #[derive(Clone)]
 pub struct DraggedFolder {
     pub path: PathBuf,
     pub name: String,
 }
-
 
 pub struct DraggedFolderView {
     pub name: String,
@@ -61,7 +59,6 @@ impl Render for DraggedFolderView {
             .child(self.name.clone())
     }
 }
-
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ToolAction {
@@ -474,21 +471,17 @@ impl SidebarView {
         }
     }
 
-
     pub fn set_has_clipboard(&mut self, has_clipboard: bool) {
         self.has_clipboard = has_clipboard;
     }
-
 
     pub fn has_clipboard(&self) -> bool {
         self.has_clipboard
     }
 
-
     pub fn add_favorite(&mut self, path: PathBuf) -> Result<(), crate::models::FavoritesError> {
         self.sidebar.add_favorite(path)
     }
-
 
     pub fn add_bookmark_for_current(&mut self, cx: &mut Context<Self>) {
         if let Some(path) = self.sidebar.current_directory.clone() {
@@ -496,7 +489,6 @@ impl SidebarView {
             cx.notify();
         }
     }
-
 
     fn handle_bookmark_click(
         &mut self,
@@ -509,50 +501,41 @@ impl SidebarView {
         cx.notify();
     }
 
-
     fn handle_bookmark_remove(&mut self, id: BookmarkId, cx: &mut Context<Self>) {
         let _ = self.sidebar.remove_bookmark(id);
         cx.notify();
     }
-
 
     fn toggle_bookmarks_section(&mut self, cx: &mut Context<Self>) {
         self.sidebar.toggle_bookmarks_expanded();
         cx.notify();
     }
 
-
     pub fn take_pending_navigation(&mut self) -> Option<PathBuf> {
         self.pending_navigation.take()
     }
-
 
     pub fn take_pending_action(&mut self) -> Option<ToolAction> {
         self.pending_action.take()
     }
 
-
     pub fn set_current_directory(&mut self, path: PathBuf) {
         self.sidebar.set_current_directory(path);
     }
-
 
     pub fn set_selected_file_count(&mut self, count: usize) {
         self.selected_file_count = count;
     }
 
-
     pub fn show_hidden_files(&self) -> bool {
         self.sidebar.show_hidden_files()
     }
-
 
     pub fn toggle_hidden_files(&mut self, cx: &mut Context<Self>) {
         self.sidebar.toggle_hidden_files();
         self.pending_action = Some(ToolAction::ToggleHiddenFiles);
         cx.notify();
     }
-
 
     pub fn toggle_default_browser(&mut self, cx: &mut Context<Self>) {
         let is_default = crate::models::is_default_file_browser();
@@ -565,19 +548,16 @@ impl SidebarView {
         cx.notify();
     }
 
-
     fn toggle_network_section(&mut self, cx: &mut Context<Self>) {
         self.sidebar.toggle_network_expanded();
         cx.notify();
     }
-
 
     fn handle_cloud_click(&mut self, path: PathBuf, _window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar.selected_path = Some(path.clone());
         self.pending_navigation = Some(path);
         cx.notify();
     }
-
 
     fn handle_network_click(
         &mut self,
@@ -600,29 +580,24 @@ impl SidebarView {
         cx.notify();
     }
 
-
     pub fn show_network_dialog(&mut self, cx: &mut Context<Self>) {
         self.show_network_dialog = true;
         cx.notify();
     }
-
 
     pub fn hide_network_dialog(&mut self, cx: &mut Context<Self>) {
         self.show_network_dialog = false;
         cx.notify();
     }
 
-
     pub fn is_network_dialog_visible(&self) -> bool {
         self.show_network_dialog
     }
-
 
     fn toggle_smart_folders_section(&mut self, cx: &mut Context<Self>) {
         self.sidebar.toggle_smart_folders_expanded();
         cx.notify();
     }
-
 
     pub fn show_smart_folder_dialog(&mut self, cx: &mut Context<Self>) {
         self.show_smart_folder_dialog = true;
@@ -630,13 +605,11 @@ impl SidebarView {
         cx.notify();
     }
 
-
     pub fn edit_smart_folder(&mut self, id: SmartFolderId, cx: &mut Context<Self>) {
         self.show_smart_folder_dialog = true;
         self.editing_smart_folder = Some(id);
         cx.notify();
     }
-
 
     pub fn hide_smart_folder_dialog(&mut self, cx: &mut Context<Self>) {
         self.show_smart_folder_dialog = false;
@@ -644,17 +617,14 @@ impl SidebarView {
         cx.notify();
     }
 
-
     pub fn is_smart_folder_dialog_visible(&self) -> bool {
         self.show_smart_folder_dialog
     }
-
 
     pub fn editing_smart_folder(&self) -> Option<&SmartFolder> {
         self.editing_smart_folder
             .and_then(|id| self.sidebar.smart_folders.get(id))
     }
-
 
     fn handle_smart_folder_click(
         &mut self,
@@ -666,17 +636,14 @@ impl SidebarView {
         cx.notify();
     }
 
-
     pub fn take_pending_smart_folder_click(&mut self) -> Option<SmartFolderId> {
         self.pending_smart_folder_click.take()
     }
-
 
     fn handle_smart_folder_remove(&mut self, id: SmartFolderId, cx: &mut Context<Self>) {
         let _ = self.sidebar.delete_smart_folder(id);
         cx.notify();
     }
-
 
     pub fn create_smart_folder(
         &mut self,
@@ -689,7 +656,6 @@ impl SidebarView {
         result
     }
 
-
     pub fn update_smart_folder(
         &mut self,
         id: SmartFolderId,
@@ -701,28 +667,23 @@ impl SidebarView {
         result
     }
 
-
     pub fn smart_folders(&self) -> &[SmartFolder] {
         self.sidebar.smart_folders.folders()
     }
-
 
     pub fn refresh_cloud_providers(&mut self, cx: &mut Context<Self>) {
         self.sidebar.refresh_cloud_providers();
         cx.notify();
     }
 
-
     pub fn network_state(&self) -> NetworkSidebarState {
         self.sidebar.get_network_sidebar_state()
     }
-
 
     fn toggle_devices_section(&mut self, cx: &mut Context<Self>) {
         self.sidebar.toggle_devices_expanded();
         cx.notify();
     }
-
 
     fn handle_device_click(&mut self, path: PathBuf, _window: &mut Window, cx: &mut Context<Self>) {
         if path.starts_with("/dev/") {
@@ -734,28 +695,23 @@ impl SidebarView {
         cx.notify();
     }
 
-
     pub fn refresh_devices(&mut self, cx: &mut Context<Self>) {
         self.sidebar.refresh_devices();
         cx.notify();
     }
 
-
     pub fn devices(&self) -> &[Device] {
         self.sidebar.devices()
     }
-
 
     pub fn wsl_distributions(&self) -> &[WslDistribution] {
         self.sidebar.wsl_distributions()
     }
 
-
     fn handle_device_eject(&mut self, device_id: DeviceId, cx: &mut Context<Self>) {
         self.pending_eject_device = Some(device_id);
         cx.notify();
     }
-
 
     pub fn take_pending_eject_device(&mut self) -> Option<DeviceId> {
         self.pending_eject_device.take()
@@ -1661,20 +1617,134 @@ impl SidebarView {
             .flex_col()
             .gap_0p5()
             .p_1()
-            .child(self.render_tool_button("new-file", "file-plus", "New File", ToolAction::NewFile, true, text_gray, text_light, hover_bg, icon_blue, cx))
-            .child(self.render_tool_button("new-folder", "folder-plus", "New Folder", ToolAction::NewFolder, true, text_gray, text_light, hover_bg, icon_blue, cx))
+            .child(self.render_tool_button(
+                "new-file",
+                "file-plus",
+                "New File",
+                ToolAction::NewFile,
+                true,
+                text_gray,
+                text_light,
+                hover_bg,
+                icon_blue,
+                cx,
+            ))
+            .child(self.render_tool_button(
+                "new-folder",
+                "folder-plus",
+                "New Folder",
+                ToolAction::NewFolder,
+                true,
+                text_gray,
+                text_light,
+                hover_bg,
+                icon_blue,
+                cx,
+            ))
             .child(div().h(px(1.0)).bg(gpui::rgb(0x21262d)).my_1())
-            .child(self.render_tool_button("copy-files", "copy", "Copy", ToolAction::Copy, has_selection, text_gray, text_light, hover_bg, icon_blue, cx))
-            .child(self.render_tool_button("move-files", "files", "Move", ToolAction::Move, has_selection, text_gray, text_light, hover_bg, icon_blue, cx))
-            .child(self.render_tool_button("paste-files", "clipboard-check", "Paste", ToolAction::Paste, has_clipboard, text_gray, text_light, hover_bg, gpui::rgb(0x3fb950), cx))
-            .child(self.render_tool_button("delete-files", "trash-2", "Delete", ToolAction::Delete, has_selection, text_gray, text_light, hover_bg, gpui::rgb(0xf85149), cx))
+            .child(self.render_tool_button(
+                "copy-files",
+                "copy",
+                "Copy",
+                ToolAction::Copy,
+                has_selection,
+                text_gray,
+                text_light,
+                hover_bg,
+                icon_blue,
+                cx,
+            ))
+            .child(self.render_tool_button(
+                "move-files",
+                "files",
+                "Move",
+                ToolAction::Move,
+                has_selection,
+                text_gray,
+                text_light,
+                hover_bg,
+                icon_blue,
+                cx,
+            ))
+            .child(self.render_tool_button(
+                "paste-files",
+                "clipboard-check",
+                "Paste",
+                ToolAction::Paste,
+                has_clipboard,
+                text_gray,
+                text_light,
+                hover_bg,
+                gpui::rgb(0x3fb950),
+                cx,
+            ))
+            .child(self.render_tool_button(
+                "delete-files",
+                "trash-2",
+                "Delete",
+                ToolAction::Delete,
+                has_selection,
+                text_gray,
+                text_light,
+                hover_bg,
+                gpui::rgb(0xf85149),
+                cx,
+            ))
             .child(div().h(px(1.0)).bg(gpui::rgb(0x21262d)).my_1())
-            .child(self.render_tool_button("terminal-here", "terminal", "Open Terminal Here", ToolAction::OpenTerminalHere, true, text_gray, text_light, hover_bg, icon_blue, cx))
-            .child(self.render_tool_button("copy-path", "clipboard-paste", "Copy Path", ToolAction::CopyPath, true, text_gray, text_light, hover_bg, icon_blue, cx))
-            .child(self.render_tool_button("refresh", "refresh-cw", "Refresh", ToolAction::Refresh, true, text_gray, text_light, hover_bg, icon_blue, cx))
+            .child(self.render_tool_button(
+                "terminal-here",
+                "terminal",
+                "Open Terminal Here",
+                ToolAction::OpenTerminalHere,
+                true,
+                text_gray,
+                text_light,
+                hover_bg,
+                icon_blue,
+                cx,
+            ))
+            .child(self.render_tool_button(
+                "copy-path",
+                "clipboard-paste",
+                "Copy Path",
+                ToolAction::CopyPath,
+                true,
+                text_gray,
+                text_light,
+                hover_bg,
+                icon_blue,
+                cx,
+            ))
+            .child(self.render_tool_button(
+                "refresh",
+                "refresh-cw",
+                "Refresh",
+                ToolAction::Refresh,
+                true,
+                text_gray,
+                text_light,
+                hover_bg,
+                icon_blue,
+                cx,
+            ))
             .child(div().h(px(1.0)).bg(gpui::rgb(0x21262d)).my_1())
-            .child(self.render_toggle_hidden_button(text_gray, text_light, hover_bg, icon_blue, success_color, show_hidden, cx))
-            .child(self.render_default_browser_button(text_gray, text_light, hover_bg, icon_blue, success_color, cx))
+            .child(self.render_toggle_hidden_button(
+                text_gray,
+                text_light,
+                hover_bg,
+                icon_blue,
+                success_color,
+                show_hidden,
+                cx,
+            ))
+            .child(self.render_default_browser_button(
+                text_gray,
+                text_light,
+                hover_bg,
+                icon_blue,
+                success_color,
+                cx,
+            ))
     }
 
     fn render_toggle_hidden_button(
@@ -1707,11 +1777,23 @@ impl SidebarView {
             )
             .child(
                 svg()
-                    .path(if show_hidden { "assets/icons/eye.svg" } else { "assets/icons/eye-off.svg" })
+                    .path(if show_hidden {
+                        "assets/icons/eye.svg"
+                    } else {
+                        "assets/icons/eye-off.svg"
+                    })
                     .size(px(14.0))
-                    .text_color(if show_hidden { success_color } else { icon_blue }),
+                    .text_color(if show_hidden {
+                        success_color
+                    } else {
+                        icon_blue
+                    }),
             )
-            .child(div().flex_1().child(if show_hidden { "Hide Hidden Files" } else { "Show Hidden Files" }))
+            .child(div().flex_1().child(if show_hidden {
+                "Hide Hidden Files"
+            } else {
+                "Show Hidden Files"
+            }))
             .when(show_hidden, |s| {
                 s.child(div().w(px(6.0)).h(px(6.0)).rounded_full().bg(success_color))
             })
@@ -1751,7 +1833,11 @@ impl SidebarView {
                     .size(px(14.0))
                     .text_color(if is_default { success_color } else { icon_blue }),
             )
-            .child(div().flex_1().child(if is_default { "Default Browser ✓" } else { "Set as Default Browser" }))
+            .child(div().flex_1().child(if is_default {
+                "Default Browser ✓"
+            } else {
+                "Set as Default Browser"
+            }))
             .when(is_default, |s| {
                 s.child(div().w(px(6.0)).h(px(6.0)).rounded_full().bg(success_color))
             })
@@ -1956,7 +2042,10 @@ impl SidebarView {
         warning_color: gpui::Rgba,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        use crate::utils::{format_size, format_space_tooltip, is_space_critical, is_space_very_low, usage_percentage};
+        use crate::utils::{
+            format_size, format_space_tooltip, is_space_critical, is_space_very_low,
+            usage_percentage,
+        };
 
         let bar_bg = gpui::rgba(0x21262dff);
         let bar_normal = gpui::rgba(0x238636ff);
@@ -1981,7 +2070,11 @@ impl SidebarView {
         let is_very_low = is_space_very_low(device.total_space, device.free_space);
 
         let space_text = if has_space_info {
-            Some(format!("{} free of {}", format_size(device.free_space), format_size(device.total_space)))
+            Some(format!(
+                "{} free of {}",
+                format_size(device.free_space),
+                format_size(device.total_space)
+            ))
         } else {
             None
         };
@@ -2128,7 +2221,10 @@ impl SidebarView {
             .gap_3()
             .child(
                 svg()
-                    .path(SharedString::from(format!("assets/icons/{}.svg", icon_name)))
+                    .path(SharedString::from(format!(
+                        "assets/icons/{}.svg",
+                        icon_name
+                    )))
                     .size(px(14.0))
                     .text_color(if is_selected { text_light } else { icon_blue }),
             )
@@ -2145,7 +2241,11 @@ impl SidebarView {
                     svg()
                         .path("assets/icons/triangle-alert.svg")
                         .size(px(12.0))
-                        .text_color(if is_very_low { bar_critical } else { warning_color }),
+                        .text_color(if is_very_low {
+                            bar_critical
+                        } else {
+                            warning_color
+                        }),
                 )
             })
             .when(is_read_only && !is_critical, |s| {
@@ -2184,18 +2284,13 @@ impl SidebarView {
             .flex_col()
             .gap(px(2.0))
             .child(
-                div()
-                    .w_full()
-                    .h(px(4.0))
-                    .rounded(px(2.0))
-                    .bg(bar_bg)
-                    .child(
-                        div()
-                            .h_full()
-                            .rounded(px(2.0))
-                            .bg(bar_color)
-                            .w(gpui::relative(usage_pct as f32 / 100.0)),
-                    ),
+                div().w_full().h(px(4.0)).rounded(px(2.0)).bg(bar_bg).child(
+                    div()
+                        .h_full()
+                        .rounded(px(2.0))
+                        .bg(bar_color)
+                        .w(gpui::relative(usage_pct as f32 / 100.0)),
+                ),
             )
             .child(
                 div()
@@ -2370,8 +2465,8 @@ impl SidebarView {
                     cx.notify();
                 },
             ))
-            .on_drop(cx.listener(
-                move |view, dragged: &DraggedFolder, _window, cx| {
+            .on_drop(
+                cx.listener(move |view, dragged: &DraggedFolder, _window, cx| {
                     if let Some(from_idx) = view.sidebar.favorites.find_index(&dragged.path) {
                         if from_idx != i {
                             view.handle_reorder_drop(from_idx, i, cx);
@@ -2379,11 +2474,14 @@ impl SidebarView {
                     } else {
                         view.handle_drop(dragged.path.clone(), cx);
                     }
-                },
-            ))
+                }),
+            )
             .child(
                 svg()
-                    .path(SharedString::from(format!("assets/icons/{}.svg", icon_name)))
+                    .path(SharedString::from(format!(
+                        "assets/icons/{}.svg",
+                        icon_name
+                    )))
                     .size(px(14.0))
                     .text_color(if !is_valid {
                         warning_color
@@ -2418,7 +2516,7 @@ impl SidebarView {
         let theme = theme_colors();
         let trash_path = Self::get_trash_path();
         let is_trash_selected = self.sidebar.selected_path.as_ref() == Some(&trash_path);
-        
+
         let item_count = self.sidebar.trash_manager.item_count();
         let is_large = self.sidebar.trash_manager.is_large();
         let warning_color = theme.warning;
@@ -2490,7 +2588,6 @@ impl SidebarView {
                     }),
             )
     }
-
 
     pub fn refresh_trash(&mut self, cx: &mut Context<Self>) {
         self.sidebar.refresh_trash();

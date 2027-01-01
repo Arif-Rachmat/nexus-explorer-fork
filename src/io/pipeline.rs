@@ -23,14 +23,6 @@ impl Default for BatchConfig {
     }
 }
 
-
-
-
-
-
-
-
-
 pub struct BatchAggregator {
     config: BatchConfig,
     input: Receiver<FileEntry>,
@@ -49,8 +41,6 @@ impl BatchAggregator {
             output,
         }
     }
-
-
 
     pub fn run(self) -> usize {
         let mut batch = Vec::with_capacity(self.config.batch_size);
@@ -103,12 +93,6 @@ impl BatchAggregator {
     }
 }
 
-
-
-
-
-
-
 pub fn create_batch_pipeline(
     config: BatchConfig,
 ) -> (
@@ -124,9 +108,6 @@ pub fn create_batch_pipeline(
 
     (entry_tx, batch_rx, handle)
 }
-
-
-
 
 pub fn max_batches_for_items(item_count: usize, batch_size: usize) -> usize {
     if batch_size == 0 {
@@ -277,7 +258,6 @@ mod tests {
         let total = handle.join().unwrap();
         assert_eq!(total, 25);
     }
-
 
     fn make_test_entry(index: usize) -> FileEntry {
         FileEntry::new(

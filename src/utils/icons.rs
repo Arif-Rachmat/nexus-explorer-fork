@@ -1,20 +1,7 @@
-
-
-
-
-
-
-
-
-
 #[inline]
 pub fn rgba_to_bgra_pixel(r: u8, g: u8, b: u8, a: u8) -> (u8, u8, u8, u8) {
     (b, g, r, a)
 }
-
-
-
-
 
 pub fn rgba_to_bgra_inplace(data: &mut [u8]) {
     debug_assert!(
@@ -27,9 +14,6 @@ pub fn rgba_to_bgra_inplace(data: &mut [u8]) {
     }
 }
 
-
-
-
 pub fn rgba_to_bgra(data: &[u8]) -> Vec<u8> {
     debug_assert!(
         data.len() % 4 == 0,
@@ -41,13 +25,9 @@ pub fn rgba_to_bgra(data: &[u8]) -> Vec<u8> {
     result
 }
 
-
-
-
 pub fn bgra_to_rgba_inplace(data: &mut [u8]) {
     rgba_to_bgra_inplace(data);
 }
-
 
 pub fn bgra_to_rgba(data: &[u8]) -> Vec<u8> {
     rgba_to_bgra(data)

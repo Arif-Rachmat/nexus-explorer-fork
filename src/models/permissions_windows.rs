@@ -28,7 +28,6 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_WRITE_DATA,
 };
 
-
 #[cfg(target_os = "windows")]
 mod access_masks {
     pub const GENERIC_READ: u32 = 0x80000000;
@@ -50,7 +49,6 @@ mod access_masks {
     pub const FILE_READ_ATTRIBUTES: u32 = 0x0080;
     pub const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
 }
-
 
 #[cfg(target_os = "windows")]
 pub fn read_windows_acl(path: &Path) -> Result<WindowsAcl, PermissionError> {
@@ -205,7 +203,6 @@ pub fn read_windows_acl(path: &Path) -> Result<WindowsAcl, PermissionError> {
     Ok(acl)
 }
 
-
 #[cfg(target_os = "windows")]
 fn sid_to_name(sid: PSID) -> Option<String> {
     let mut name_size: u32 = 256;
@@ -239,7 +236,6 @@ fn sid_to_name(sid: PSID) -> Option<String> {
         None
     }
 }
-
 
 #[cfg(target_os = "windows")]
 fn parse_dacl(dacl: *mut WIN_ACL, acl: &mut WindowsAcl) {
@@ -291,15 +287,13 @@ fn parse_dacl(dacl: *mut WIN_ACL, acl: &mut WindowsAcl) {
                         }
                     }
                 }
-                _ => {
-                }
+                _ => {}
             }
 
             ace_ptr = ace_ptr.add(ace_size);
         }
     }
 }
-
 
 #[cfg(target_os = "windows")]
 #[repr(C)]
@@ -308,7 +302,6 @@ struct AceHeader {
     ace_flags: u8,
     ace_size: u16,
 }
-
 
 #[cfg(target_os = "windows")]
 fn mask_to_permissions(mask: u32) -> Vec<WindowsPermissionType> {
@@ -321,7 +314,9 @@ fn mask_to_permissions(mask: u32) -> Vec<WindowsPermissionType> {
         return permissions;
     }
 
-    if (mask & (FILE_WRITE_DATA | FILE_APPEND_DATA | DELETE)) == (FILE_WRITE_DATA | FILE_APPEND_DATA | DELETE) {
+    if (mask & (FILE_WRITE_DATA | FILE_APPEND_DATA | DELETE))
+        == (FILE_WRITE_DATA | FILE_APPEND_DATA | DELETE)
+    {
         permissions.push(WindowsPermissionType::Modify);
     } else {
         if (mask & FILE_WRITE_DATA) != 0 || (mask & GENERIC_WRITE) != 0 {
@@ -344,9 +339,10 @@ fn mask_to_permissions(mask: u32) -> Vec<WindowsPermissionType> {
     permissions
 }
 
-
 #[cfg(not(target_os = "windows"))]
-pub fn read_windows_acl(_path: &std::path::Path) -> Result<super::permissions::WindowsAcl, super::permissions::PermissionError> {
+pub fn read_windows_acl(
+    _path: &std::path::Path,
+) -> Result<super::permissions::WindowsAcl, super::permissions::PermissionError> {
     Err(super::permissions::PermissionError::PlatformNotSupported(
         "Windows ACL reading is only available on Windows".to_string(),
     ))

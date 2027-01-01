@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use thiserror::Error;
 
-
 #[derive(Debug, Error)]
 pub enum ShareError {
     #[error("Share creation failed: {0}")]
@@ -43,10 +42,8 @@ pub enum ShareError {
     TransferCancelled,
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PlatformShareMethod {
-
     AirDrop,
 
     NearbyShare,
@@ -85,10 +82,8 @@ impl PlatformShareMethod {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlatformShareStatus {
-
     Checking,
 
     Ready,
@@ -108,7 +103,6 @@ pub enum PlatformShareStatus {
 
 pub type ShareResult<T> = std::result::Result<T, ShareError>;
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum SharePermission {
     #[default]
@@ -126,7 +120,6 @@ impl SharePermission {
         }
     }
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShareConfig {
@@ -178,7 +171,6 @@ impl ShareConfig {
     }
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShareInfo {
     pub share_name: String,
@@ -202,7 +194,6 @@ impl ShareInfo {
     }
 }
 
-
 pub struct ShareManager {
     shares: HashMap<PathBuf, ShareInfo>,
 }
@@ -220,21 +211,17 @@ impl ShareManager {
         }
     }
 
-
     pub fn is_shared(&self, path: &PathBuf) -> bool {
         self.shares.contains_key(path)
     }
-
 
     pub fn get_share(&self, path: &PathBuf) -> Option<&ShareInfo> {
         self.shares.get(path)
     }
 
-
     pub fn list_shares(&self) -> Vec<&ShareInfo> {
         self.shares.values().collect()
     }
-
 
     pub fn create_share(&mut self, config: ShareConfig) -> ShareResult<ShareInfo> {
         if !config.path.exists() {
@@ -247,7 +234,10 @@ impl ShareManager {
             ));
         }
 
-        if config.share_name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) {
+        if config
+            .share_name
+            .contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|'])
+        {
             return Err(ShareError::InvalidShareName(
                 "Share name contains invalid characters".to_string(),
             ));
@@ -281,7 +271,6 @@ impl ShareManager {
         Ok(info)
     }
 
-
     pub fn remove_share(&mut self, path: &PathBuf) -> ShareResult<()> {
         let share = self
             .shares
@@ -308,7 +297,6 @@ impl ShareManager {
         self.shares.remove(path);
         Ok(())
     }
-
 
     pub fn refresh_shares(&mut self) -> ShareResult<()> {
         self.shares.clear();
@@ -340,7 +328,6 @@ impl ShareManager {
         Ok(())
     }
 }
-
 
 #[cfg(target_os = "windows")]
 fn create_windows_share(config: &ShareConfig) -> ShareResult<()> {
@@ -495,12 +482,10 @@ fn create_linux_share(config: &ShareConfig) -> ShareResult<()> {
             let error = String::from_utf8_lossy(&result.stderr);
             Err(ShareError::CreationFailed(error.to_string()))
         }
-        Err(e) => {
-            Err(ShareError::CreationFailed(format!(
-                "net usershare not available: {}. Install samba-common-bin package.",
-                e
-            )))
-        }
+        Err(e) => Err(ShareError::CreationFailed(format!(
+            "net usershare not available: {}. Install samba-common-bin package.",
+            e
+        ))),
     }
 }
 
@@ -525,18 +510,14 @@ fn remove_linux_share(share_name: &str) -> ShareResult<()> {
 fn enumerate_linux_shares() -> ShareResult<Vec<ShareInfo>> {
     use std::process::Command;
 
-    let output = Command::new("net")
-        .args(["usershare", "list"])
-        .output();
+    let output = Command::new("net").args(["usershare", "list"]).output();
 
     let share_names: Vec<String> = match output {
-        Ok(result) if result.status.success() => {
-            String::from_utf8_lossy(&result.stdout)
-                .lines()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect()
-        }
+        Ok(result) if result.status.success() => String::from_utf8_lossy(&result.stdout)
+            .lines()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
         _ => return Ok(Vec::new()),
     };
 
@@ -591,14 +572,7 @@ fn create_macos_share(config: &ShareConfig) -> ShareResult<()> {
     let path_str = config.path.to_string_lossy();
 
     let output = Command::new("sharing")
-        .args([
-            "-a",
-            &path_str,
-            "-n",
-            &config.share_name,
-            "-s",
-            "001",
-        ])
+        .args(["-a", &path_str, "-n", &config.share_name, "-s", "001"])
         .output()
         .map_err(|e| ShareError::Io(e))?;
 
@@ -631,9 +605,7 @@ fn remove_macos_share(share_name: &str) -> ShareResult<()> {
 fn enumerate_macos_shares() -> ShareResult<Vec<ShareInfo>> {
     use std::process::Command;
 
-    let output = Command::new("sharing")
-        .args(["-l"])
-        .output();
+    let output = Command::new("sharing").args(["-l"]).output();
 
     let shares = match output {
         Ok(result) if result.status.success() => {
@@ -684,7 +656,6 @@ fn parse_macos_shares(output: &str) -> Vec<ShareInfo> {
     shares
 }
 
-
 pub fn get_available_share_methods() -> Vec<PlatformShareMethod> {
     let mut methods = Vec::new();
 
@@ -707,7 +678,6 @@ pub fn get_available_share_methods() -> Vec<PlatformShareMethod> {
 
     methods
 }
-
 
 pub fn is_share_method_available(method: PlatformShareMethod) -> bool {
     match method {
@@ -736,12 +706,10 @@ pub fn is_share_method_available(method: PlatformShareMethod) -> bool {
     }
 }
 
-
 #[cfg(target_os = "macos")]
 pub fn is_airdrop_available() -> bool {
     use std::process::Command;
 
-    
     let output = Command::new("system_profiler")
         .args(["SPBluetoothDataType", "-json"])
         .output();
@@ -749,15 +717,13 @@ pub fn is_airdrop_available() -> bool {
     match output {
         Ok(result) if result.status.success() => {
             let stdout = String::from_utf8_lossy(&result.stdout);
-            stdout.contains("\"controller_state\" : \"attrib_on\"") 
+            stdout.contains("\"controller_state\" : \"attrib_on\"")
                 || stdout.contains("state_on")
                 || stdout.contains("\"bluetooth_power\" : \"on\"")
                 || stdout.contains("\"controller_powerState\" : \"attrib_on\"")
                 || stdout.contains("SPBluetoothDataType")
         }
-        _ => {
-            std::path::Path::new("/System/Library/CoreServices/Finder.app").exists()
-        }
+        _ => std::path::Path::new("/System/Library/CoreServices/Finder.app").exists(),
     }
 }
 
@@ -765,8 +731,6 @@ pub fn is_airdrop_available() -> bool {
 pub fn is_airdrop_available() -> bool {
     false
 }
-
-
 
 #[cfg(target_os = "macos")]
 pub fn share_via_airdrop(paths: &[PathBuf]) -> ShareResult<()> {
@@ -785,7 +749,11 @@ pub fn share_via_airdrop(paths: &[PathBuf]) -> ShareResult<()> {
     let file_refs: Vec<String> = paths
         .iter()
         .map(|p| {
-            let escaped = p.display().to_string().replace("\\", "\\\\").replace("\"", "\\\"");
+            let escaped = p
+                .display()
+                .to_string()
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"");
             format!("POSIX file \"{}\"", escaped)
         })
         .collect();
@@ -833,7 +801,6 @@ pub fn share_via_airdrop(_paths: &[PathBuf]) -> ShareResult<()> {
     ))
 }
 
-
 #[cfg(target_os = "macos")]
 pub fn open_airdrop_window() -> ShareResult<()> {
     use std::process::Command;
@@ -858,7 +825,6 @@ pub fn open_airdrop_window() -> ShareResult<()> {
     ))
 }
 
-
 #[cfg(target_os = "macos")]
 pub fn open_macos_share_sheet(paths: &[PathBuf]) -> ShareResult<()> {
     share_via_airdrop(paths)
@@ -871,14 +837,11 @@ pub fn open_macos_share_sheet(_paths: &[PathBuf]) -> ShareResult<()> {
     ))
 }
 
-
 #[cfg(target_os = "windows")]
 pub fn is_nearby_share_available() -> bool {
     use std::process::Command;
 
-    let output = Command::new("cmd")
-        .args(["/C", "ver"])
-        .output();
+    let output = Command::new("cmd").args(["/C", "ver"]).output();
 
     match output {
         Ok(result) if result.status.success() => {
@@ -898,7 +861,7 @@ fn extract_windows_build(version_str: &str) -> Option<u32> {
     let start = version_str.find('[')?;
     let end = version_str.find(']')?;
     let version_part = &version_str[start + 1..end];
-    
+
     let parts: Vec<&str> = version_part.split('.').collect();
     if parts.len() >= 3 {
         parts[2].split('.').next()?.parse().ok()
@@ -911,8 +874,6 @@ fn extract_windows_build(version_str: &str) -> Option<u32> {
 pub fn is_nearby_share_available() -> bool {
     false
 }
-
-
 
 #[cfg(target_os = "windows")]
 pub fn share_via_nearby_share(paths: &[PathBuf]) -> ShareResult<()> {
@@ -973,7 +934,13 @@ pub fn share_via_nearby_share(paths: &[PathBuf]) -> ShareResult<()> {
     );
 
     let output = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ])
         .output()
         .map_err(|e| ShareError::Io(e))?;
 
@@ -999,7 +966,6 @@ pub fn share_via_nearby_share(_paths: &[PathBuf]) -> ShareResult<()> {
     ))
 }
 
-
 #[cfg(target_os = "windows")]
 pub fn open_nearby_share_settings() -> ShareResult<()> {
     use std::process::Command;
@@ -1024,17 +990,13 @@ pub fn open_nearby_share_settings() -> ShareResult<()> {
     ))
 }
 
-
-
 pub fn share_files(paths: &[PathBuf], method: PlatformShareMethod) -> ShareResult<()> {
     match method {
         PlatformShareMethod::AirDrop => share_via_airdrop(paths),
         PlatformShareMethod::NearbyShare => share_via_nearby_share(paths),
-        PlatformShareMethod::NetworkShare => {
-            Err(ShareError::CreationFailed(
-                "Use ShareManager.create_share() for network shares".to_string(),
-            ))
-        }
+        PlatformShareMethod::NetworkShare => Err(ShareError::CreationFailed(
+            "Use ShareManager.create_share() for network shares".to_string(),
+        )),
         PlatformShareMethod::Clipboard => {
             let paths_str: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
             let clipboard_text = paths_str.join("\n");
@@ -1043,12 +1005,11 @@ pub fn share_files(paths: &[PathBuf], method: PlatformShareMethod) -> ShareResul
     }
 }
 
-
 fn copy_to_clipboard(text: &str) -> ShareResult<()> {
     #[cfg(target_os = "macos")]
     {
-        use std::process::{Command, Stdio};
         use std::io::Write;
+        use std::process::{Command, Stdio};
 
         let mut child = Command::new("pbcopy")
             .stdin(Stdio::piped())
@@ -1056,7 +1017,9 @@ fn copy_to_clipboard(text: &str) -> ShareResult<()> {
             .map_err(|e| ShareError::Io(e))?;
 
         if let Some(stdin) = child.stdin.as_mut() {
-            stdin.write_all(text.as_bytes()).map_err(|e| ShareError::Io(e))?;
+            stdin
+                .write_all(text.as_bytes())
+                .map_err(|e| ShareError::Io(e))?;
         }
 
         child.wait().map_err(|e| ShareError::Io(e))?;
@@ -1067,10 +1030,7 @@ fn copy_to_clipboard(text: &str) -> ShareResult<()> {
     {
         use std::process::Command;
 
-        let script = format!(
-            "Set-Clipboard -Value '{}'",
-            text.replace('\'', "''")
-        );
+        let script = format!("Set-Clipboard -Value '{}'", text.replace('\'', "''"));
 
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", &script])
@@ -1087,8 +1047,8 @@ fn copy_to_clipboard(text: &str) -> ShareResult<()> {
 
     #[cfg(target_os = "linux")]
     {
-        use std::process::{Command, Stdio};
         use std::io::Write;
+        use std::process::{Command, Stdio};
 
         let result = Command::new("xclip")
             .args(["-selection", "clipboard"])
@@ -1098,7 +1058,9 @@ fn copy_to_clipboard(text: &str) -> ShareResult<()> {
         match result {
             Ok(mut child) => {
                 if let Some(stdin) = child.stdin.as_mut() {
-                    stdin.write_all(text.as_bytes()).map_err(|e| ShareError::Io(e))?;
+                    stdin
+                        .write_all(text.as_bytes())
+                        .map_err(|e| ShareError::Io(e))?;
                 }
                 child.wait().map_err(|e| ShareError::Io(e))?;
                 Ok(())
@@ -1111,7 +1073,9 @@ fn copy_to_clipboard(text: &str) -> ShareResult<()> {
                     .map_err(|e| ShareError::Io(e))?;
 
                 if let Some(stdin) = child.stdin.as_mut() {
-                    stdin.write_all(text.as_bytes()).map_err(|e| ShareError::Io(e))?;
+                    stdin
+                        .write_all(text.as_bytes())
+                        .map_err(|e| ShareError::Io(e))?;
                 }
                 child.wait().map_err(|e| ShareError::Io(e))?;
                 Ok(())
@@ -1126,7 +1090,6 @@ fn copy_to_clipboard(text: &str) -> ShareResult<()> {
         ))
     }
 }
-
 
 pub fn get_share_method_unavailable_reason(method: PlatformShareMethod) -> Option<String> {
     match method {

@@ -26,7 +26,6 @@ pub enum PermissionError {
     WindowsAclError(String),
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PermissionBits {
     pub read: bool,
@@ -36,7 +35,11 @@ pub struct PermissionBits {
 
 impl PermissionBits {
     pub fn new(read: bool, write: bool, execute: bool) -> Self {
-        Self { read, write, execute }
+        Self {
+            read,
+            write,
+            execute,
+        }
     }
 
     pub fn from_mode(mode: u8) -> Self {
@@ -49,14 +52,18 @@ impl PermissionBits {
 
     pub fn to_mode(&self) -> u8 {
         let mut mode = 0u8;
-        if self.read { mode |= 0b100; }
-        if self.write { mode |= 0b010; }
-        if self.execute { mode |= 0b001; }
+        if self.read {
+            mode |= 0b100;
+        }
+        if self.write {
+            mode |= 0b010;
+        }
+        if self.execute {
+            mode |= 0b001;
+        }
         mode
     }
 }
-
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SpecialBits {
@@ -67,7 +74,11 @@ pub struct SpecialBits {
 
 impl SpecialBits {
     pub fn new(setuid: bool, setgid: bool, sticky: bool) -> Self {
-        Self { setuid, setgid, sticky }
+        Self {
+            setuid,
+            setgid,
+            sticky,
+        }
     }
 
     pub fn from_mode(mode: u32) -> Self {
@@ -80,13 +91,18 @@ impl SpecialBits {
 
     pub fn to_mode(&self) -> u32 {
         let mut mode = 0u32;
-        if self.setuid { mode |= 0o4000; }
-        if self.setgid { mode |= 0o2000; }
-        if self.sticky { mode |= 0o1000; }
+        if self.setuid {
+            mode |= 0o4000;
+        }
+        if self.setgid {
+            mode |= 0o2000;
+        }
+        if self.sticky {
+            mode |= 0o1000;
+        }
         mode
     }
 }
-
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct UnixPermissions {
@@ -101,7 +117,6 @@ pub struct UnixPermissions {
 }
 
 impl UnixPermissions {
-
     pub fn from_mode(mode: u32) -> Result<Self, PermissionError> {
         if mode > 0o7777 {
             return Err(PermissionError::InvalidMode(mode));
@@ -119,7 +134,6 @@ impl UnixPermissions {
         })
     }
 
-
     pub fn to_mode(&self) -> u32 {
         let owner = (self.owner.to_mode() as u32) << 6;
         let group = (self.group.to_mode() as u32) << 3;
@@ -127,7 +141,6 @@ impl UnixPermissions {
         let special = self.special.to_mode();
         special | owner | group | others
     }
-
 
     pub fn to_symbolic(&self) -> String {
         let format_bits = |bits: &PermissionBits, special: Option<char>, is_exec: bool| -> String {
@@ -154,13 +167,10 @@ impl UnixPermissions {
         )
     }
 
-
     pub fn to_octal_string(&self) -> String {
         format!("{:04o}", self.to_mode())
     }
 }
-
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowsPermissionType {
@@ -187,13 +197,11 @@ impl WindowsPermissionType {
     }
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AclEntryType {
     Allow,
     Deny,
 }
-
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowsAclEntry {
@@ -220,7 +228,6 @@ impl WindowsAclEntry {
     }
 }
 
-
 #[derive(Debug, Clone, Default)]
 pub struct WindowsAcl {
     pub owner: Option<String>,
@@ -240,7 +247,6 @@ impl WindowsAcl {
         self.entries.push(entry);
     }
 
-
     pub fn get_effective_permissions(&self, principal: &str) -> Vec<WindowsPermissionType> {
         let mut allowed: Vec<WindowsPermissionType> = Vec::new();
         let mut denied: Vec<WindowsPermissionType> = Vec::new();
@@ -259,8 +265,6 @@ impl WindowsAcl {
     }
 }
 
-
-
 #[derive(Debug, Clone)]
 pub enum FilePermissions {
     Unix(UnixPermissions),
@@ -268,55 +272,46 @@ pub enum FilePermissions {
 }
 
 impl FilePermissions {
-
     pub fn is_readable(&self) -> bool {
         match self {
             Self::Unix(perms) => perms.owner.read || perms.group.read || perms.others.read,
-            Self::Windows(acl) => {
-                acl.entries.iter().any(|e| {
-                    e.entry_type == AclEntryType::Allow
-                        && (e.permissions.contains(&WindowsPermissionType::Read)
-                            || e.permissions.contains(&WindowsPermissionType::FullControl))
-                })
-            }
+            Self::Windows(acl) => acl.entries.iter().any(|e| {
+                e.entry_type == AclEntryType::Allow
+                    && (e.permissions.contains(&WindowsPermissionType::Read)
+                        || e.permissions.contains(&WindowsPermissionType::FullControl))
+            }),
         }
     }
-
 
     pub fn is_writable(&self) -> bool {
         match self {
             Self::Unix(perms) => perms.owner.write || perms.group.write || perms.others.write,
-            Self::Windows(acl) => {
-                acl.entries.iter().any(|e| {
-                    e.entry_type == AclEntryType::Allow
-                        && (e.permissions.contains(&WindowsPermissionType::Write)
-                            || e.permissions.contains(&WindowsPermissionType::Modify)
-                            || e.permissions.contains(&WindowsPermissionType::FullControl))
-                })
-            }
+            Self::Windows(acl) => acl.entries.iter().any(|e| {
+                e.entry_type == AclEntryType::Allow
+                    && (e.permissions.contains(&WindowsPermissionType::Write)
+                        || e.permissions.contains(&WindowsPermissionType::Modify)
+                        || e.permissions.contains(&WindowsPermissionType::FullControl))
+            }),
         }
     }
-
 
     pub fn is_executable(&self) -> bool {
         match self {
             Self::Unix(perms) => perms.owner.execute || perms.group.execute || perms.others.execute,
-            Self::Windows(acl) => {
-                acl.entries.iter().any(|e| {
-                    e.entry_type == AclEntryType::Allow
-                        && (e.permissions.contains(&WindowsPermissionType::ReadAndExecute)
-                            || e.permissions.contains(&WindowsPermissionType::FullControl))
-                })
-            }
+            Self::Windows(acl) => acl.entries.iter().any(|e| {
+                e.entry_type == AclEntryType::Allow
+                    && (e
+                        .permissions
+                        .contains(&WindowsPermissionType::ReadAndExecute)
+                        || e.permissions.contains(&WindowsPermissionType::FullControl))
+            }),
         }
     }
 }
 
-
 pub struct PermissionsManager;
 
 impl PermissionsManager {
-
     pub fn read_permissions(path: &Path) -> Result<FilePermissions, PermissionError> {
         #[cfg(unix)]
         {
@@ -334,17 +329,17 @@ impl PermissionsManager {
         }
     }
 
-
-    pub fn write_permissions(path: &Path, permissions: &FilePermissions) -> Result<(), PermissionError> {
+    pub fn write_permissions(
+        path: &Path,
+        permissions: &FilePermissions,
+    ) -> Result<(), PermissionError> {
         match permissions {
             #[cfg(unix)]
             FilePermissions::Unix(perms) => Self::write_unix_permissions(path, perms),
             #[cfg(windows)]
-            FilePermissions::Windows(_acl) => {
-                Err(PermissionError::ElevationRequired(
-                    "Modifying Windows ACLs requires administrator privileges".to_string(),
-                ))
-            }
+            FilePermissions::Windows(_acl) => Err(PermissionError::ElevationRequired(
+                "Modifying Windows ACLs requires administrator privileges".to_string(),
+            )),
             #[allow(unreachable_patterns)]
             _ => Err(PermissionError::PlatformNotSupported(
                 "Cannot write permissions for this platform type".to_string(),
@@ -359,7 +354,7 @@ impl PermissionsManager {
 
         let metadata = std::fs::metadata(path)?;
         let mode = metadata.permissions().mode();
-        
+
         let mut perms = UnixPermissions::from_mode(mode & 0o7777)?;
         perms.owner_id = Some(metadata.uid());
         perms.group_id = Some(metadata.gid());
@@ -393,7 +388,6 @@ impl PermissionsManager {
         let acl = super::permissions_windows::read_windows_acl(path)?;
         Ok(FilePermissions::Windows(acl))
     }
-
 
     pub fn requires_elevation(path: &Path) -> bool {
         #[cfg(unix)]
@@ -446,7 +440,6 @@ fn get_group_name(gid: u32) -> Option<String> {
 }
 
 impl PermissionsManager {
-
     #[cfg(unix)]
     pub fn apply_recursive(
         path: &Path,
@@ -470,7 +463,8 @@ impl PermissionsManager {
                             failed_paths.push(entry_path.clone());
                         }
                     }
-                    let sub_failed = Self::apply_recursive(&entry_path, permissions, include_directories)?;
+                    let sub_failed =
+                        Self::apply_recursive(&entry_path, permissions, include_directories)?;
                     failed_paths.extend(sub_failed);
                 } else {
                     if std::fs::set_permissions(&entry_path, fs_permissions.clone()).is_err() {
@@ -483,16 +477,23 @@ impl PermissionsManager {
         Ok(failed_paths)
     }
 
-
     #[cfg(unix)]
-    pub fn change_ownership(path: &Path, uid: Option<u32>, gid: Option<u32>) -> Result<(), PermissionError> {
+    pub fn change_ownership(
+        path: &Path,
+        uid: Option<u32>,
+        gid: Option<u32>,
+    ) -> Result<(), PermissionError> {
         use std::os::unix::ffi::OsStrExt;
 
         let path_cstr = std::ffi::CString::new(path.as_os_str().as_bytes())
             .map_err(|_| PermissionError::FileNotFound(path.display().to_string()))?;
 
-        let uid = uid.map(|u| u as libc::uid_t).unwrap_or(u32::MAX as libc::uid_t);
-        let gid = gid.map(|g| g as libc::gid_t).unwrap_or(u32::MAX as libc::gid_t);
+        let uid = uid
+            .map(|u| u as libc::uid_t)
+            .unwrap_or(u32::MAX as libc::uid_t);
+        let gid = gid
+            .map(|g| g as libc::gid_t)
+            .unwrap_or(u32::MAX as libc::gid_t);
 
         let result = unsafe { libc::chown(path_cstr.as_ptr(), uid, gid) };
 
@@ -509,7 +510,6 @@ impl PermissionsManager {
             }
         }
     }
-
 
     pub fn get_file_type_char(path: &Path) -> char {
         let metadata = match std::fs::symlink_metadata(path) {
@@ -547,7 +547,6 @@ impl PermissionsManager {
         }
     }
 
-
     #[cfg(unix)]
     pub fn format_ls_style(path: &Path) -> Result<String, PermissionError> {
         let perms = Self::read_permissions(path)?;
@@ -563,7 +562,6 @@ impl PermissionsManager {
 }
 
 impl UnixPermissions {
-
     pub fn preset_file_default() -> Self {
         Self::from_mode(0o644).unwrap()
     }
@@ -584,11 +582,9 @@ impl UnixPermissions {
         Self::from_mode(0o700).unwrap()
     }
 
-
     pub fn has_special_bits(&self) -> bool {
         self.special.setuid || self.special.setgid || self.special.sticky
     }
-
 
     pub fn describe_special_bits(&self) -> Vec<&'static str> {
         let mut descriptions = Vec::new();

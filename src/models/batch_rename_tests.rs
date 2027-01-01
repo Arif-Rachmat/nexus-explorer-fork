@@ -2,7 +2,6 @@ use super::*;
 use proptest::prelude::*;
 use std::path::PathBuf;
 
-
 #[test]
 fn test_new_batch_rename() {
     let files = vec![
@@ -161,12 +160,6 @@ fn test_apply_returns_error_on_conflict() {
     assert!(matches!(result, Err(BatchRenameError::Conflict(_))));
 }
 
-
-
-
-
-
-
 proptest! {
     #[test]
     fn prop_preview_count_matches_file_count(
@@ -211,7 +204,6 @@ proptest! {
         }
     }
 }
-
 
 #[test]
 fn test_pattern_date_token() {
@@ -350,11 +342,6 @@ fn test_pattern_with_literal_braces() {
     assert_eq!(preview[0].new_name, "test_{invalid}.txt");
 }
 
-
-
-
-
-
 proptest! {
     #[test]
     fn prop_sequential_numbers_are_consecutive(
@@ -421,7 +408,6 @@ proptest! {
         }
     }
 }
-
 
 #[test]
 fn test_conflict_marks_preview_items() {
@@ -504,11 +490,6 @@ fn test_apply_blocked_by_conflict() {
     }
 }
 
-
-
-
-
-
 proptest! {
     #[test]
     fn prop_batch_rename_pattern_expansion_sequential_no_duplicates(
@@ -555,7 +536,6 @@ proptest! {
             "Sequential counter pattern should never produce conflicts");
     }
 }
-
 
 proptest! {
     #[test]

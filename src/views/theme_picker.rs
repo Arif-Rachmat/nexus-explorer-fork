@@ -6,9 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::models::{theme_colors, Theme, ThemeColors, ThemeId};
 
-
 pub type OnThemeSelect = Box<dyn Fn(ThemeId) + 'static>;
-
 
 #[derive(Clone, Debug)]
 struct TransitionState {
@@ -43,7 +41,6 @@ impl TransitionState {
     }
 }
 
-
 pub struct ThemePickerView {
     focus_handle: FocusHandle,
     selected_theme: ThemeId,
@@ -52,7 +49,6 @@ pub struct ThemePickerView {
     on_theme_select: Option<OnThemeSelect>,
     hovered_theme: Option<ThemeId>,
 }
-
 
 pub type ThemePicker = ThemePickerView;
 
@@ -68,7 +64,6 @@ impl ThemePickerView {
         }
     }
 
-
     pub fn on_theme_select<F>(mut self, callback: F) -> Self
     where
         F: Fn(ThemeId) + 'static,
@@ -76,7 +71,6 @@ impl ThemePickerView {
         self.on_theme_select = Some(Box::new(callback));
         self
     }
-
 
     pub fn with_selected_theme(mut self, theme_id: ThemeId) -> Self {
         self.selected_theme = theme_id;
@@ -116,7 +110,6 @@ impl ThemePickerView {
         }
     }
 
-
     fn set_hovered_theme(&mut self, theme_id: Option<ThemeId>, cx: &mut Context<Self>) {
         if self.hovered_theme != theme_id {
             self.hovered_theme = theme_id;
@@ -124,7 +117,6 @@ impl ThemePickerView {
         }
     }
 }
-
 
 fn render_mini_preview(theme: &Theme) -> impl IntoElement {
     let colors = &theme.colors;
@@ -358,7 +350,6 @@ fn render_mini_preview(theme: &Theme) -> impl IntoElement {
         )
 }
 
-
 fn render_color_swatches(theme: &Theme) -> impl IntoElement {
     let colors = &theme.colors;
 
@@ -412,7 +403,6 @@ fn render_color_swatches(theme: &Theme) -> impl IntoElement {
         )
 }
 
-
 fn render_theme_card(
     theme: &Theme,
     is_selected: bool,
@@ -420,7 +410,6 @@ fn render_theme_card(
 ) -> impl IntoElement {
     render_theme_card_animated(theme, is_selected, false, current_colors, false, 1.0)
 }
-
 
 fn render_theme_card_animated(
     theme: &Theme,

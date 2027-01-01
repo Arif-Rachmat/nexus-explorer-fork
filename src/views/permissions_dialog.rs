@@ -1,11 +1,9 @@
 use crate::models::{
-    AclEntryType, FilePermissions, PermissionError, PermissionsManager,
-    UnixPermissions, WindowsAcl,
+    AclEntryType, FilePermissions, PermissionError, PermissionsManager, UnixPermissions, WindowsAcl,
 };
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use std::path::PathBuf;
-
 
 #[derive(Clone, PartialEq)]
 pub enum PermissionsDialogAction {
@@ -25,7 +23,6 @@ pub enum PermissionsDialogAction {
     SetgidChanged(bool),
     StickyChanged(bool),
 }
-
 
 pub struct PermissionsDialog {
     path: PathBuf,
@@ -101,11 +98,9 @@ impl PermissionsDialog {
         self.is_applying
     }
 
-
     pub fn current_permissions(&self) -> Option<&FilePermissions> {
         self.modified_permissions.as_ref()
     }
-
 
     pub fn has_changes(&self) -> bool {
         match (&self.original_permissions, &self.modified_permissions) {
@@ -115,7 +110,6 @@ impl PermissionsDialog {
             _ => false,
         }
     }
-
 
     pub fn apply(&mut self) -> Result<(), PermissionError> {
         if let Some(perms) = &self.modified_permissions {
@@ -128,7 +122,7 @@ impl PermissionsDialog {
                     self.original_permissions = self.modified_permissions.clone();
                     self.success_message = Some("Permissions applied successfully".to_string());
                     self.is_applying = false;
-                    
+
                     if let Some(callback) = &self.on_apply {
                         callback(self.path.clone(), perms.clone());
                     }
@@ -147,7 +141,6 @@ impl PermissionsDialog {
         }
     }
 
-
     #[cfg(unix)]
     pub fn apply_recursive(&mut self) -> Result<Vec<PathBuf>, PermissionError> {
         if !self.is_directory {
@@ -165,8 +158,7 @@ impl PermissionsDialog {
                 Ok(failed) => {
                     self.is_applying = false;
                     if failed.is_empty() {
-                        self.success_message =
-                            Some("Permissions applied recursively".to_string());
+                        self.success_message = Some("Permissions applied recursively".to_string());
                     } else {
                         self.error_message = Some(format!(
                             "Failed to apply permissions to {} files",
@@ -188,13 +180,11 @@ impl PermissionsDialog {
         }
     }
 
-
     pub fn close(&self) {
         if let Some(callback) = &self.on_close {
             callback();
         }
     }
-
 
     fn update_unix_bit<F>(&mut self, updater: F)
     where
@@ -204,7 +194,6 @@ impl PermissionsDialog {
             updater(perms);
         }
     }
-
 
     pub fn handle_action(&mut self, action: PermissionsDialogAction) {
         match action {
@@ -257,14 +246,12 @@ impl PermissionsDialog {
         }
     }
 
-
     pub fn unix_permissions(&self) -> Option<&UnixPermissions> {
         match &self.modified_permissions {
             Some(FilePermissions::Unix(perms)) => Some(perms),
             _ => None,
         }
     }
-
 
     pub fn windows_acl(&self) -> Option<&WindowsAcl> {
         match &self.modified_permissions {
@@ -273,21 +260,16 @@ impl PermissionsDialog {
         }
     }
 
-
     pub fn octal_mode(&self) -> Option<String> {
         self.unix_permissions().map(|p| p.to_octal_string())
     }
-
 
     pub fn symbolic_mode(&self) -> Option<String> {
         self.unix_permissions().map(|p| p.to_symbolic())
     }
 }
 
-
-
 impl PermissionsDialog {
-
     fn render_permission_checkbox(
         label: &str,
         checked: bool,
@@ -331,7 +313,6 @@ impl PermissionsDialog {
                     .child(label.to_string()),
             )
     }
-
 
     fn render_unix_permissions(&self, perms: &UnixPermissions) -> impl IntoElement {
         div()
@@ -538,7 +519,6 @@ impl PermissionsDialog {
             )
     }
 
-
     fn render_windows_acl(&self, acl: &WindowsAcl) -> impl IntoElement {
         div()
             .flex()
@@ -621,27 +601,22 @@ impl PermissionsDialog {
                                         )
                                     }),
                             )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_wrap()
-                                    .gap_1()
-                                    .children(entry.permissions.iter().map(|perm| {
-                                        div()
-                                            .px_2()
-                                            .py(px(2.0))
-                                            .rounded(px(3.0))
-                                            .bg(rgb(0x374151))
-                                            .text_color(rgb(0xD1D5DB))
-                                            .text_size(px(10.0))
-                                            .child(perm.display_name())
-                                    })),
-                            )
+                            .child(div().flex().flex_wrap().gap_1().children(
+                                entry.permissions.iter().map(|perm| {
+                                    div()
+                                        .px_2()
+                                        .py(px(2.0))
+                                        .rounded(px(3.0))
+                                        .bg(rgb(0x374151))
+                                        .text_color(rgb(0xD1D5DB))
+                                        .text_size(px(10.0))
+                                        .child(perm.display_name())
+                                }),
+                            ))
                     })),
             )
     }
 }
-
 
 pub struct PermissionsDialogView {
     dialog: PermissionsDialog,

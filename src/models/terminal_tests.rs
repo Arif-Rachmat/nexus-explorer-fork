@@ -1,22 +1,14 @@
 use crate::models::terminal::{TerminalState, DEFAULT_COLS, DEFAULT_ROWS};
 
-
-
-
-
-
 use proptest::prelude::*;
-
 
 fn terminal_dimensions() -> impl Strategy<Value = (usize, usize)> {
     (20usize..=120, 5usize..=50)
 }
 
-
 fn line_count_strategy() -> impl Strategy<Value = usize> {
     1usize..200
 }
-
 
 fn scroll_offset_strategy(max: usize) -> impl Strategy<Value = usize> {
     0..=max

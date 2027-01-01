@@ -1,5 +1,3 @@
-
-
 use super::{CloudSyncStatus, FileEntry, FileType, IconKey, SortColumn, SortDirection, SortState};
 use proptest::prelude::*;
 use std::path::PathBuf;
@@ -43,7 +41,18 @@ fn arb_file_entry() -> impl Strategy<Value = FileEntry> {
         any::<bool>(),
     )
         .prop_map(
-            |(name, path_str, is_dir, size, modified, file_type, icon_key, is_symlink, symlink_target, is_broken_symlink)| FileEntry {
+            |(
+                name,
+                path_str,
+                is_dir,
+                size,
+                modified,
+                file_type,
+                icon_key,
+                is_symlink,
+                symlink_target,
+                is_broken_symlink,
+            )| FileEntry {
                 name,
                 path: PathBuf::from(path_str),
                 is_dir,
@@ -419,7 +428,6 @@ fn verify_sort_order(
 
     Ok(())
 }
-
 
 #[cfg(unix)]
 mod symlink_tests {

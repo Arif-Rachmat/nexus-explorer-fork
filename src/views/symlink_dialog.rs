@@ -8,13 +8,11 @@ use gpui::{
 use crate::models::theme_colors;
 use adabraka_ui::components::input::{InputEvent, InputState};
 
-
 #[derive(Clone, Debug)]
 pub enum SymlinkDialogAction {
     Create { target: PathBuf, link_path: PathBuf },
     Cancel,
 }
-
 
 pub struct SymlinkDialog {
     target_path: PathBuf,
@@ -45,18 +43,24 @@ impl SymlinkDialog {
             state
         });
 
-        cx.subscribe(&link_name_input, |dialog: &mut Self, _, event: &InputEvent, cx| {
-            if let InputEvent::Enter = event {
-                dialog.submit(cx);
-            }
-        })
+        cx.subscribe(
+            &link_name_input,
+            |dialog: &mut Self, _, event: &InputEvent, cx| {
+                if let InputEvent::Enter = event {
+                    dialog.submit(cx);
+                }
+            },
+        )
         .detach();
 
-        cx.subscribe(&link_location_input, |dialog: &mut Self, _, event: &InputEvent, cx| {
-            if let InputEvent::Enter = event {
-                dialog.submit(cx);
-            }
-        })
+        cx.subscribe(
+            &link_location_input,
+            |dialog: &mut Self, _, event: &InputEvent, cx| {
+                if let InputEvent::Enter = event {
+                    dialog.submit(cx);
+                }
+            },
+        )
         .detach();
 
         Self {
@@ -258,7 +262,6 @@ impl Render for SymlinkDialog {
             )
     }
 }
-
 
 pub fn create_symbolic_link(target: &PathBuf, link_path: &PathBuf) -> std::io::Result<()> {
     #[cfg(unix)]

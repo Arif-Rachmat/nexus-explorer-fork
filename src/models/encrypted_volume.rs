@@ -1,16 +1,15 @@
 /*
  * Encrypted Volume Support
- * 
+ *
  * This module provides cross-platform support for detecting and managing encrypted volumes:
  * - Windows: BitLocker encrypted volumes via WMI Win32_EncryptableVolume
  * - Linux: LUKS encrypted volumes via cryptsetup/udisks2
- * 
+ *
  * Requirements: 21.1-21.8 (Encrypted Volume Support)
  */
 
 use std::path::PathBuf;
 use thiserror::Error;
-
 
 #[derive(Debug, Error)]
 pub enum EncryptedVolumeError {
@@ -47,7 +46,6 @@ pub enum EncryptedVolumeError {
 
 pub type EncryptedVolumeResult<T> = Result<T, EncryptedVolumeError>;
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EncryptionType {
     BitLocker,
@@ -67,10 +65,8 @@ impl EncryptionType {
     }
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProtectionStatus {
-
     Unlocked,
 
     Locked,
@@ -88,10 +84,8 @@ impl ProtectionStatus {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub struct EncryptedVolumeInfo {
-
     pub device_id: String,
 
     pub mount_point: Option<PathBuf>,
@@ -121,13 +115,11 @@ impl EncryptedVolumeInfo {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub enum UnlockCredential {
     Password(String),
     RecoveryKey(String),
 }
-
 
 pub struct EncryptedVolumeManager {
     #[cfg(target_os = "windows")]
@@ -152,13 +144,11 @@ impl EncryptedVolumeManager {
         }
     }
 
-
     pub fn is_encrypted(&self, device_id: &str) -> bool {
         self.get_volume_info(device_id)
             .map(|info| info.is_encrypted())
             .unwrap_or(false)
     }
-
 
     pub fn get_volume_info(&self, device_id: &str) -> EncryptedVolumeResult<EncryptedVolumeInfo> {
         #[cfg(target_os = "windows")]
@@ -174,11 +164,10 @@ impl EncryptedVolumeManager {
         #[cfg(not(any(target_os = "windows", target_os = "linux")))]
         {
             Err(EncryptedVolumeError::PlatformNotSupported(
-                "Encrypted volume detection not supported on this platform".to_string()
+                "Encrypted volume detection not supported on this platform".to_string(),
             ))
         }
     }
-
 
     pub fn list_encrypted_volumes(&self) -> Vec<EncryptedVolumeInfo> {
         #[cfg(target_os = "windows")]
@@ -197,8 +186,11 @@ impl EncryptedVolumeManager {
         }
     }
 
-
-    pub fn unlock(&self, device_id: &str, credential: UnlockCredential) -> EncryptedVolumeResult<PathBuf> {
+    pub fn unlock(
+        &self,
+        device_id: &str,
+        credential: UnlockCredential,
+    ) -> EncryptedVolumeResult<PathBuf> {
         #[cfg(target_os = "windows")]
         {
             unlock_bitlocker(device_id, credential)
@@ -212,11 +204,10 @@ impl EncryptedVolumeManager {
         #[cfg(not(any(target_os = "windows", target_os = "linux")))]
         {
             Err(EncryptedVolumeError::PlatformNotSupported(
-                "Encrypted volume unlock not supported on this platform".to_string()
+                "Encrypted volume unlock not supported on this platform".to_string(),
             ))
         }
     }
-
 
     pub fn lock(&self, device_id: &str) -> EncryptedVolumeResult<()> {
         #[cfg(target_os = "windows")]
@@ -232,18 +223,16 @@ impl EncryptedVolumeManager {
         #[cfg(not(any(target_os = "windows", target_os = "linux")))]
         {
             Err(EncryptedVolumeError::PlatformNotSupported(
-                "Encrypted volume lock not supported on this platform".to_string()
+                "Encrypted volume lock not supported on this platform".to_string(),
             ))
         }
     }
 }
 
-
-
 #[cfg(target_os = "windows")]
 fn get_bitlocker_info(drive_letter: &str) -> EncryptedVolumeResult<EncryptedVolumeInfo> {
     let drive = normalize_drive_letter(drive_letter);
-    
+
     let script = format!(
         "$vol = Get-BitLockerVolume -MountPoint '{}:' -ErrorAction SilentlyContinue; \
          if ($vol) {{ \
@@ -281,7 +270,11 @@ fn get_bitlocker_info(drive_letter: &str) -> EncryptedVolumeResult<EncryptedVolu
     };
 
     let encryption_percentage = parts[2].parse::<u8>().ok();
-    let label = if parts[3].is_empty() { None } else { Some(parts[3].to_string()) };
+    let label = if parts[3].is_empty() {
+        None
+    } else {
+        Some(parts[3].to_string())
+    };
     let size = parts[4].parse::<u64>().unwrap_or(0);
 
     Ok(EncryptedVolumeInfo {
@@ -327,7 +320,11 @@ fn list_bitlocker_volumes() -> Vec<EncryptedVolumeInfo> {
         };
 
         let encryption_percentage = parts[2].parse::<u8>().ok();
-        let label = if parts[3].is_empty() { None } else { Some(parts[3].to_string()) };
+        let label = if parts[3].is_empty() {
+            None
+        } else {
+            Some(parts[3].to_string())
+        };
         let size = parts[4].parse::<u64>().unwrap_or(0);
 
         volumes.push(EncryptedVolumeInfo {
@@ -345,7 +342,10 @@ fn list_bitlocker_volumes() -> Vec<EncryptedVolumeInfo> {
 }
 
 #[cfg(target_os = "windows")]
-fn unlock_bitlocker(drive_letter: &str, credential: UnlockCredential) -> EncryptedVolumeResult<PathBuf> {
+fn unlock_bitlocker(
+    drive_letter: &str,
+    credential: UnlockCredential,
+) -> EncryptedVolumeResult<PathBuf> {
     let drive = normalize_drive_letter(drive_letter);
 
     let script = match credential {
@@ -407,12 +407,12 @@ fn lock_bitlocker(drive_letter: &str) -> EncryptedVolumeResult<()> {
 
 #[cfg(target_os = "windows")]
 fn normalize_drive_letter(input: &str) -> char {
-    input.chars()
+    input
+        .chars()
         .find(|c| c.is_ascii_alphabetic())
         .map(|c| c.to_ascii_uppercase())
         .unwrap_or('C')
 }
-
 
 #[cfg(target_os = "linux")]
 fn get_luks_info(device_path: &str) -> EncryptedVolumeResult<EncryptedVolumeInfo> {
@@ -509,12 +509,15 @@ fn unlock_luks(device_path: &str, credential: UnlockCredential) -> EncryptedVolu
 
     if output.status.success() {
         let mapper_path = PathBuf::from(format!("/dev/mapper/{}", mapper_name));
-        
+
         let mount_point = PathBuf::from(format!("/mnt/{}", mapper_name));
         let _ = std::fs::create_dir_all(&mount_point);
-        
+
         let mount_output = std::process::Command::new("mount")
-            .args([mapper_path.to_str().unwrap_or(""), mount_point.to_str().unwrap_or("")])
+            .args([
+                mapper_path.to_str().unwrap_or(""),
+                mount_point.to_str().unwrap_or(""),
+            ])
             .output();
 
         if mount_output.map(|o| o.status.success()).unwrap_or(false) {
@@ -582,10 +585,7 @@ fn find_mount_point(device: &str) -> Option<PathBuf> {
 
 #[cfg(target_os = "linux")]
 fn generate_mapper_name(device_path: &str) -> String {
-    let base = device_path
-        .rsplit('/')
-        .next()
-        .unwrap_or("luks_volume");
+    let base = device_path.rsplit('/').next().unwrap_or("luks_volume");
     format!("luks_{}", base)
 }
 
@@ -614,13 +614,16 @@ fn extract_device_from_lsblk_line(line: &str) -> Option<String> {
     None
 }
 
-
-
 pub fn is_encrypted_volume_support_available() -> bool {
     #[cfg(target_os = "windows")]
     {
         let output = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", "Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue"])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue",
+            ])
             .output();
         output.map(|o| o.status.success()).unwrap_or(false)
     }
@@ -638,7 +641,6 @@ pub fn is_encrypted_volume_support_available() -> bool {
         false
     }
 }
-
 
 pub fn check_device_encrypted(device_id: &str) -> bool {
     let manager = EncryptedVolumeManager::new();

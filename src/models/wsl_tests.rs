@@ -2,7 +2,6 @@ use super::wsl::*;
 use proptest::prelude::*;
 use std::path::PathBuf;
 
-
 #[cfg(test)]
 mod unit_tests {
     use super::*;
@@ -127,23 +126,17 @@ mod unit_tests {
     }
 }
 
-
-
-
 #[cfg(test)]
 mod property_tests {
     use super::*;
-
 
     fn drive_letter_strategy() -> impl Strategy<Value = char> {
         prop_oneof![Just('C'), Just('D'), Just('E'), Just('F'),]
     }
 
-
     fn path_component_strategy() -> impl Strategy<Value = String> {
         "[a-zA-Z0-9_-]{1,20}".prop_map(|s| s)
     }
-
 
     fn distro_name_strategy() -> impl Strategy<Value = String> {
         prop_oneof![

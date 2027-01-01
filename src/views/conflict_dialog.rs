@@ -4,7 +4,6 @@ use gpui::{
 };
 use std::path::PathBuf;
 
-
 #[derive(Clone, PartialEq)]
 pub enum ConflictDialogAction {
     Skip,
@@ -13,7 +12,6 @@ pub enum ConflictDialogAction {
     Cancel,
     ApplyToAll(bool),
 }
-
 
 #[derive(Clone, Debug)]
 pub struct ConflictInfo {
@@ -29,7 +27,7 @@ impl ConflictInfo {
     pub fn new(source: PathBuf, destination: PathBuf) -> Self {
         let source_meta = source.metadata().ok();
         let dest_meta = destination.metadata().ok();
-        
+
         Self {
             source: source.clone(),
             destination: destination.clone(),
@@ -54,7 +52,6 @@ impl ConflictInfo {
             .unwrap_or("Unknown")
     }
 }
-
 
 pub struct ConflictDialog {
     conflict: ConflictInfo,
@@ -152,27 +149,18 @@ impl Render for ConflictDialog {
             .p_4()
             .gap_4()
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_lg()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(0xffffff))
-                            .child("File Conflict"),
-                    ),
+                div().flex().items_center().gap_2().child(
+                    div()
+                        .text_lg()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(0xffffff))
+                        .child("File Conflict"),
+                ),
             )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(rgb(0xcccccc))
-                    .child(format!(
-                        "\"{}\" already exists in \"{}\"",
-                        file_name, dest_folder
-                    )),
-            )
+            .child(div().text_sm().text_color(rgb(0xcccccc)).child(format!(
+                "\"{}\" already exists in \"{}\"",
+                file_name, dest_folder
+            )))
             .child(
                 div()
                     .flex()
@@ -243,9 +231,12 @@ impl Render for ConflictDialog {
                     .items_center()
                     .gap_2()
                     .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _window, _cx| {
-                        this.apply_to_all = !this.apply_to_all;
-                    }))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _window, _cx| {
+                            this.apply_to_all = !this.apply_to_all;
+                        }),
+                    )
                     .child(
                         div()
                             .w(px(16.0))
@@ -262,10 +253,7 @@ impl Render for ConflictDialog {
                             .items_center()
                             .justify_center()
                             .child(if apply_to_all {
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(0xffffff))
-                                    .child("✓")
+                                div().text_xs().text_color(rgb(0xffffff)).child("✓")
                             } else {
                                 div()
                             }),
@@ -274,10 +262,7 @@ impl Render for ConflictDialog {
                         div()
                             .text_sm()
                             .text_color(rgb(0xcccccc))
-                            .child(format!(
-                                "Apply to all {} remaining conflicts",
-                                remaining
-                            )),
+                            .child(format!("Apply to all {} remaining conflicts", remaining)),
                     ),
             )
             .child(
@@ -294,15 +279,13 @@ impl Render for ConflictDialog {
                             .rounded_md()
                             .cursor_pointer()
                             .hover(|s| s.bg(rgb(0x4c4c4c)))
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _window, _cx| {
-                                this.resolve(ConflictResolution::Skip);
-                            }))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(rgb(0xffffff))
-                                    .child("Skip"),
-                            ),
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _window, _cx| {
+                                    this.resolve(ConflictResolution::Skip);
+                                }),
+                            )
+                            .child(div().text_sm().text_color(rgb(0xffffff)).child("Skip")),
                     )
                     .child(
                         div()
@@ -313,15 +296,13 @@ impl Render for ConflictDialog {
                             .rounded_md()
                             .cursor_pointer()
                             .hover(|s| s.bg(rgb(0x4c4c4c)))
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _window, _cx| {
-                                this.resolve(ConflictResolution::KeepBoth);
-                            }))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(rgb(0xffffff))
-                                    .child("Keep Both"),
-                            ),
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _window, _cx| {
+                                    this.resolve(ConflictResolution::KeepBoth);
+                                }),
+                            )
+                            .child(div().text_sm().text_color(rgb(0xffffff)).child("Keep Both")),
                     )
                     .child(
                         div()
@@ -332,15 +313,13 @@ impl Render for ConflictDialog {
                             .rounded_md()
                             .cursor_pointer()
                             .hover(|s| s.bg(rgb(0x1084d8)))
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _window, _cx| {
-                                this.resolve(ConflictResolution::Replace);
-                            }))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(rgb(0xffffff))
-                                    .child("Replace"),
-                            ),
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _window, _cx| {
+                                    this.resolve(ConflictResolution::Replace);
+                                }),
+                            )
+                            .child(div().text_sm().text_color(rgb(0xffffff)).child("Replace")),
                     )
                     .child(
                         div()
@@ -351,15 +330,13 @@ impl Render for ConflictDialog {
                             .rounded_md()
                             .cursor_pointer()
                             .hover(|s| s.bg(rgb(0x6a2d2d)))
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _window, _cx| {
-                                this.cancel();
-                            }))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(rgb(0xffffff))
-                                    .child("Cancel"),
-                            ),
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _window, _cx| {
+                                    this.cancel();
+                                }),
+                            )
+                            .child(div().text_sm().text_color(rgb(0xffffff)).child("Cancel")),
                     ),
             )
     }
@@ -373,9 +350,9 @@ mod tests {
     fn test_conflict_info_new() {
         let source = PathBuf::from("/tmp/source/test.txt");
         let dest = PathBuf::from("/tmp/dest/test.txt");
-        
+
         let info = ConflictInfo::new(source.clone(), dest.clone());
-        
+
         assert_eq!(info.source, source);
         assert_eq!(info.destination, dest);
     }
@@ -386,7 +363,7 @@ mod tests {
             PathBuf::from("/tmp/source/myfile.txt"),
             PathBuf::from("/tmp/dest/myfile.txt"),
         );
-        
+
         assert_eq!(info.source_name(), "myfile.txt");
     }
 
@@ -396,7 +373,7 @@ mod tests {
             PathBuf::from("/tmp/source/myfile.txt"),
             PathBuf::from("/tmp/dest/subfolder/myfile.txt"),
         );
-        
+
         assert_eq!(info.dest_folder(), "/tmp/dest/subfolder");
     }
 
@@ -406,9 +383,9 @@ mod tests {
             PathBuf::from("/tmp/source/test.txt"),
             PathBuf::from("/tmp/dest/test.txt"),
         );
-        
+
         let dialog = ConflictDialog::new(info, 5);
-        
+
         assert!(!dialog.apply_to_all);
         assert_eq!(dialog.remaining_conflicts, 5);
     }
@@ -419,9 +396,9 @@ mod tests {
             PathBuf::from("/tmp/source/test.txt"),
             PathBuf::from("/tmp/dest/test.txt"),
         );
-        
+
         let mut dialog = ConflictDialog::new(info, 5);
-        
+
         assert!(!dialog.apply_to_all);
         dialog.set_apply_to_all(true);
         assert!(dialog.apply_to_all);

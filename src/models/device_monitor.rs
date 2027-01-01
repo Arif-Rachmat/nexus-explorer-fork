@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use thiserror::Error;
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct DeviceId(pub u64);
 
@@ -13,7 +12,6 @@ impl DeviceId {
         Self(id)
     }
 }
-
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeviceType {
@@ -41,7 +39,6 @@ impl DeviceType {
         }
     }
 }
-
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Device {
@@ -101,11 +98,9 @@ impl Device {
         self
     }
 
-
     pub fn used_space(&self) -> u64 {
         self.total_space.saturating_sub(self.free_space)
     }
-
 
     pub fn usage_percentage(&self) -> f64 {
         if self.total_space == 0 {
@@ -115,7 +110,6 @@ impl Device {
         }
     }
 
-
     pub fn has_health_warning(&self) -> bool {
         matches!(
             self.smart_status,
@@ -123,7 +117,6 @@ impl Device {
         )
     }
 }
-
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WslDistribution {
@@ -144,7 +137,6 @@ impl WslDistribution {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum DeviceEvent {
     Connected(Device),
@@ -153,7 +145,6 @@ pub enum DeviceEvent {
     WslStarted(String),
     WslStopped(String),
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HealthStatus {
@@ -170,7 +161,6 @@ impl Default for HealthStatus {
 }
 
 impl HealthStatus {
-
     pub fn icon_name(&self) -> &'static str {
         match self {
             HealthStatus::Good => "check",
@@ -179,7 +169,6 @@ impl HealthStatus {
             HealthStatus::Unknown => "circle-question-mark",
         }
     }
-
 
     pub fn color(&self) -> u32 {
         match self {
@@ -190,7 +179,6 @@ impl HealthStatus {
         }
     }
 
-
     pub fn description(&self) -> &'static str {
         match self {
             HealthStatus::Good => "Good",
@@ -200,12 +188,10 @@ impl HealthStatus {
         }
     }
 
-
     pub fn requires_attention(&self) -> bool {
         matches!(self, HealthStatus::Warning | HealthStatus::Critical)
     }
 }
-
 
 pub mod smart_attributes {
     pub const RAW_READ_ERROR_RATE: u8 = 1;
@@ -231,7 +217,6 @@ pub mod smart_attributes {
     pub const TOTAL_LBAS_READ: u8 = 242;
 }
 
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SmartAttribute {
     pub id: u8,
@@ -243,7 +228,14 @@ pub struct SmartAttribute {
 }
 
 impl SmartAttribute {
-    pub fn new(id: u8, name: String, value: u64, worst: u64, threshold: u64, raw_value: String) -> Self {
+    pub fn new(
+        id: u8,
+        name: String,
+        value: u64,
+        worst: u64,
+        threshold: u64,
+        raw_value: String,
+    ) -> Self {
         Self {
             id,
             name,
@@ -254,11 +246,9 @@ impl SmartAttribute {
         }
     }
 
-
     pub fn is_failing(&self) -> bool {
         self.value > 0 && self.threshold > 0 && self.value <= self.threshold
     }
-
 
     pub fn is_warning(&self) -> bool {
         if self.threshold == 0 {
@@ -267,7 +257,6 @@ impl SmartAttribute {
         let warning_threshold = self.threshold.saturating_add(10);
         self.value > self.threshold && self.value <= warning_threshold
     }
-
 
     pub fn get_standard_name(id: u8) -> &'static str {
         match id {
@@ -284,7 +273,9 @@ impl SmartAttribute {
             smart_attributes::CURRENT_PENDING_SECTOR_COUNT => "Current Pending Sector Count",
             smart_attributes::OFFLINE_UNCORRECTABLE => "Offline Uncorrectable",
             smart_attributes::UDMA_CRC_ERROR_COUNT => "UDMA CRC Error Count",
-            smart_attributes::TEMPERATURE_CELSIUS | smart_attributes::TEMPERATURE_CELSIUS_ALT => "Temperature",
+            smart_attributes::TEMPERATURE_CELSIUS | smart_attributes::TEMPERATURE_CELSIUS_ALT => {
+                "Temperature"
+            }
             smart_attributes::WEAR_LEVELING_COUNT => "Wear Leveling Count",
             smart_attributes::USED_RESERVED_BLOCK_COUNT => "Used Reserved Block Count",
             smart_attributes::PROGRAM_FAIL_COUNT => "Program Fail Count",
@@ -295,7 +286,6 @@ impl SmartAttribute {
         }
     }
 }
-
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SmartData {
@@ -321,7 +311,6 @@ impl Default for SmartData {
 }
 
 impl SmartData {
-
     pub fn from_attributes(attributes: Vec<SmartAttribute>) -> Self {
         let mut data = SmartData {
             attributes: attributes.clone(),
@@ -330,7 +319,8 @@ impl SmartData {
 
         for attr in &attributes {
             match attr.id {
-                smart_attributes::TEMPERATURE_CELSIUS | smart_attributes::TEMPERATURE_CELSIUS_ALT => {
+                smart_attributes::TEMPERATURE_CELSIUS
+                | smart_attributes::TEMPERATURE_CELSIUS_ALT => {
                     if let Ok(temp) = attr.raw_value.parse::<u64>() {
                         data.temperature_celsius = Some(temp.min(255) as u8);
                     }
@@ -357,7 +347,6 @@ impl SmartData {
         data.health_status = data.determine_health_status();
         data
     }
-
 
     pub fn determine_health_status(&self) -> HealthStatus {
         if let Some(reallocated) = self.reallocated_sectors {
@@ -408,7 +397,6 @@ impl SmartData {
         HealthStatus::Good
     }
 
-
     pub fn health_summary(&self) -> String {
         match self.health_status {
             HealthStatus::Good => "Drive is healthy".to_string(),
@@ -435,17 +423,17 @@ impl SmartData {
                     format!("Warning: {}", issues.join(", "))
                 }
             }
-            HealthStatus::Critical => "Drive health critical - backup data immediately!".to_string(),
+            HealthStatus::Critical => {
+                "Drive health critical - backup data immediately!".to_string()
+            }
             HealthStatus::Unknown => "Health data unavailable".to_string(),
         }
     }
-
 
     pub fn get_attribute(&self, id: u8) -> Option<&SmartAttribute> {
         self.attributes.iter().find(|a| a.id == id)
     }
 }
-
 
 #[derive(Debug, Error)]
 pub enum DeviceError {
@@ -466,7 +454,6 @@ pub enum DeviceError {
 }
 
 pub type DeviceResult<T> = std::result::Result<T, DeviceError>;
-
 
 pub struct DeviceMonitor {
     devices: Vec<Device>,
@@ -496,50 +483,41 @@ impl DeviceMonitor {
         }
     }
 
-
     fn next_device_id(&mut self) -> DeviceId {
         let id = DeviceId::new(self.next_id);
         self.next_id += 1;
         id
     }
 
-
     pub fn devices(&self) -> &[Device] {
         &self.devices
     }
-
 
     pub fn wsl_distributions(&self) -> &[WslDistribution] {
         &self.wsl_distributions
     }
 
-
     pub fn wsl_distributions_mut(&mut self) -> &mut Vec<WslDistribution> {
         &mut self.wsl_distributions
     }
-
 
     pub fn get_device(&self, id: DeviceId) -> Option<&Device> {
         self.devices.iter().find(|d| d.id == id)
     }
 
-
     pub fn get_device_by_path(&self, path: &PathBuf) -> Option<&Device> {
         self.devices.iter().find(|d| &d.path == path)
     }
 
-
     pub fn subscribe(&self) -> Option<flume::Receiver<DeviceEvent>> {
         self.event_receiver.clone()
     }
-
 
     fn send_event(&self, event: DeviceEvent) {
         if let Some(sender) = &self.event_sender {
             let _ = sender.send(event);
         }
     }
-
 
     pub fn add_device(&mut self, mut device: Device) -> DeviceId {
         device.id = self.next_device_id();
@@ -548,7 +526,6 @@ impl DeviceMonitor {
         self.devices.push(device);
         id
     }
-
 
     pub fn remove_device(&mut self, id: DeviceId) -> Option<Device> {
         if let Some(pos) = self.devices.iter().position(|d| d.id == id) {
@@ -560,7 +537,6 @@ impl DeviceMonitor {
         }
     }
 
-
     pub fn update_device(&mut self, device: Device) {
         if let Some(existing) = self.devices.iter_mut().find(|d| d.id == device.id) {
             *existing = device.clone();
@@ -568,11 +544,9 @@ impl DeviceMonitor {
         }
     }
 
-
     pub fn is_monitoring(&self) -> bool {
         self.is_monitoring.load(Ordering::SeqCst)
     }
-
 
     pub fn start_monitoring(&mut self) {
         if self.is_monitoring.load(Ordering::SeqCst) {
@@ -583,11 +557,9 @@ impl DeviceMonitor {
         self.enumerate_devices();
     }
 
-
     pub fn stop_monitoring(&mut self) {
         self.is_monitoring.store(false, Ordering::SeqCst);
     }
-
 
     pub fn enumerate_devices(&mut self) {
         self.devices.clear();
@@ -602,7 +574,6 @@ impl DeviceMonitor {
         self.enumerate_linux_devices();
     }
 
-
     pub fn refresh_space_info(&mut self) {
         for device in &mut self.devices {
             if let Ok((total, free)) = get_disk_space(&device.path) {
@@ -612,7 +583,6 @@ impl DeviceMonitor {
         }
     }
 }
-
 
 pub fn get_disk_space(path: &PathBuf) -> std::io::Result<(u64, u64)> {
     #[cfg(unix)]

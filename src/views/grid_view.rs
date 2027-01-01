@@ -331,8 +331,8 @@ impl Render for GridViewComponent {
                                                             svg()
                                                                 .path("assets/icons/share-2.svg")
                                                                 .size(px(12.0))
-                                                                .text_color(gpui::rgb(0x3fb950))
-                                                        )
+                                                                .text_color(gpui::rgb(0x3fb950)),
+                                                        ),
                                                 )
                                             }),
                                     )
@@ -386,7 +386,8 @@ impl Render for GridViewComponent {
                     .context_menu_index
                     .and_then(|idx| self.grid_view.entries.get(idx).cloned());
                 let is_dir = selected_entry.as_ref().map(|e| e.is_dir).unwrap_or(false);
-                let is_archive = selected_entry.as_ref()
+                let is_archive = selected_entry
+                    .as_ref()
                     .map(|e| crate::models::ArchiveManager::new().is_archive(&e.path))
                     .unwrap_or(false);
 
@@ -652,9 +653,10 @@ impl Render for GridViewComponent {
                                             move |_window, cx| {
                                                 if let Some(ref e) = entry {
                                                     entity.update(cx, |view, cx| {
-                                                        view.pending_context_action = Some(
-                                                            ContextMenuAction::Compress(e.path.clone()),
-                                                        );
+                                                        view.pending_context_action =
+                                                            Some(ContextMenuAction::Compress(
+                                                                e.path.clone(),
+                                                            ));
                                                         view.close_context_menu();
                                                         cx.notify();
                                                     });
@@ -677,9 +679,10 @@ impl Render for GridViewComponent {
                                             move |_window, cx| {
                                                 if let Some(ref e) = entry1 {
                                                     entity1.update(cx, |view, cx| {
-                                                        view.pending_context_action = Some(
-                                                            ContextMenuAction::ExtractHere(e.path.clone()),
-                                                        );
+                                                        view.pending_context_action =
+                                                            Some(ContextMenuAction::ExtractHere(
+                                                                e.path.clone(),
+                                                            ));
                                                         view.close_context_menu();
                                                         cx.notify();
                                                     });
@@ -687,25 +690,29 @@ impl Render for GridViewComponent {
                                             }
                                         },
                                     ))
-                                    .child(render_context_menu_item(
-                                        "folder-output",
-                                        "Extract to Folder...",
-                                        text_light,
-                                        hover_bg,
-                                        {
-                                            move |_window, cx| {
-                                                if let Some(ref e) = entry2 {
-                                                    entity2.update(cx, |view, cx| {
-                                                        view.pending_context_action = Some(
-                                                            ContextMenuAction::ExtractToFolder(e.path.clone()),
-                                                        );
-                                                        view.close_context_menu();
-                                                        cx.notify();
-                                                    });
+                                    .child(
+                                        render_context_menu_item(
+                                            "folder-output",
+                                            "Extract to Folder...",
+                                            text_light,
+                                            hover_bg,
+                                            {
+                                                move |_window, cx| {
+                                                    if let Some(ref e) = entry2 {
+                                                        entity2.update(cx, |view, cx| {
+                                                            view.pending_context_action = Some(
+                                                                ContextMenuAction::ExtractToFolder(
+                                                                    e.path.clone(),
+                                                                ),
+                                                            );
+                                                            view.close_context_menu();
+                                                            cx.notify();
+                                                        });
+                                                    }
                                                 }
-                                            }
-                                        },
-                                    ))
+                                            },
+                                        ),
+                                    )
                                 })
                                 .child(render_context_menu_item(
                                     "share-2",

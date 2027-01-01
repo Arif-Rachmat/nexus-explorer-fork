@@ -7,7 +7,6 @@ use crate::models::{
     theme_colors, DateFilter, SearchQuery, SizeFilter, SmartFolder, SmartFolderId,
 };
 
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum SmartFolderDialogAction {
     Create {
@@ -20,7 +19,6 @@ pub enum SmartFolderDialogAction {
     },
     Cancel,
 }
-
 
 #[derive(Clone, Default)]
 pub struct QueryBuilderState {
@@ -347,8 +345,7 @@ impl Render for SmartFolderDialog {
                     .flex()
                     .flex_col()
                     .overflow_hidden()
-                    .on_mouse_down(MouseButton::Left, |_event, _window, _cx| {
-                    })
+                    .on_mouse_down(MouseButton::Left, |_event, _window, _cx| {})
                     .child(
                         div()
                             .px_4()

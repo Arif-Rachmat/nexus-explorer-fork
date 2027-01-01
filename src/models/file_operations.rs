@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 use flume::{Receiver, Sender};
 use serde::{Deserialize, Serialize};
 
-
 #[derive(Debug, Clone)]
 pub struct UndoableOperation {
     pub id: OperationId,
@@ -14,31 +13,25 @@ pub struct UndoableOperation {
     pub timestamp: Instant,
 }
 
-
 #[derive(Debug, Clone)]
 pub enum UndoableOperationType {
-
     Copy {
-
         copied_paths: Vec<PathBuf>,
     },
 
     Move {
-
         original_paths: Vec<PathBuf>,
 
         new_paths: Vec<PathBuf>,
     },
 
     Rename {
-
         original_path: PathBuf,
 
         new_path: PathBuf,
     },
 
     Delete {
-
         original_paths: Vec<PathBuf>,
 
         trash_paths: Vec<PathBuf>,
@@ -94,7 +87,6 @@ impl UndoableOperation {
             timestamp: Instant::now(),
         }
     }
-
 
     pub fn description(&self) -> String {
         match &self.op_type {
@@ -157,10 +149,8 @@ impl UndoableOperation {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub enum UndoError {
-
     NothingToUndo,
 
     NothingToRedo,
@@ -170,7 +160,6 @@ pub enum UndoError {
     OperationNotReversible(String),
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct OperationId(pub u64);
 
@@ -179,7 +168,6 @@ impl OperationId {
         Self(id)
     }
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OperationType {
@@ -197,7 +185,6 @@ impl std::fmt::Display for OperationType {
         }
     }
 }
-
 
 #[derive(Debug, Clone, Default)]
 pub struct OperationProgress {
@@ -246,7 +233,6 @@ impl OperationProgress {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OperationStatus {
     Pending,
@@ -273,14 +259,12 @@ impl OperationStatus {
     }
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorAction {
     Skip,
     Retry,
     Cancel,
 }
-
 
 #[derive(Debug, Clone)]
 pub struct OperationError {
@@ -289,7 +273,6 @@ pub struct OperationError {
     pub is_recoverable: bool,
     pub error_kind: OperationErrorKind,
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperationErrorKind {
@@ -357,7 +340,6 @@ impl OperationError {
         }
     }
 
-
     pub fn user_message(&self) -> String {
         match self.error_kind {
             OperationErrorKind::PermissionDenied => {
@@ -388,7 +370,6 @@ impl OperationError {
         }
     }
 }
-
 
 #[derive(Debug, Clone)]
 pub struct FileOperation {
@@ -476,7 +457,6 @@ impl FileOperation {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub enum ProgressUpdate {
     Started {
@@ -511,10 +491,8 @@ pub enum ProgressUpdate {
     },
 }
 
-
 pub type ErrorResponseSender = Sender<ErrorResponse>;
 pub type ErrorResponseReceiver = Receiver<ErrorResponse>;
-
 
 #[derive(Debug, Clone)]
 pub struct ErrorResponse {
@@ -522,10 +500,8 @@ pub struct ErrorResponse {
     pub action: ErrorAction,
 }
 
-
 #[derive(Debug, Clone)]
 pub struct ErrorHandlingState {
-
     pub is_paused_for_error: bool,
 
     pub pending_response: Option<ErrorAction>,
@@ -575,7 +551,6 @@ impl ErrorHandlingState {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub struct CancellationToken {
     cancelled: Arc<AtomicBool>,
@@ -603,9 +578,7 @@ impl Default for CancellationToken {
     }
 }
 
-
 const MAX_UNDO_HISTORY: usize = 50;
-
 
 pub struct FileOperationsManager {
     operations: Vec<FileOperation>,
@@ -648,8 +621,6 @@ impl FileOperationsManager {
         &self.progress_receiver
     }
 
-
-
     pub fn push_undoable(&mut self, operation: UndoableOperation) {
         self.redo_stack.clear();
 
@@ -660,37 +631,29 @@ impl FileOperationsManager {
         }
     }
 
-
     pub fn can_undo(&self) -> bool {
         !self.undo_stack.is_empty()
     }
-
 
     pub fn can_redo(&self) -> bool {
         !self.redo_stack.is_empty()
     }
 
-
     pub fn undo_description(&self) -> Option<String> {
         self.undo_stack.last().map(|op| op.description())
     }
-
 
     pub fn redo_description(&self) -> Option<String> {
         self.redo_stack.last().map(|op| op.description())
     }
 
-
     pub fn undo_stack(&self) -> &[UndoableOperation] {
         &self.undo_stack
     }
 
-
     pub fn redo_stack(&self) -> &[UndoableOperation] {
         &self.redo_stack
     }
-
-
 
     pub fn undo(&mut self) -> Result<UndoableOperation, UndoError> {
         let operation = self.undo_stack.pop().ok_or(UndoError::NothingToUndo)?;
@@ -702,8 +665,6 @@ impl FileOperationsManager {
         Ok(operation)
     }
 
-
-
     pub fn redo(&mut self) -> Result<UndoableOperation, UndoError> {
         let operation = self.redo_stack.pop().ok_or(UndoError::NothingToRedo)?;
 
@@ -713,7 +674,6 @@ impl FileOperationsManager {
 
         Ok(operation)
     }
-
 
     fn execute_undo(&self, operation: &UndoableOperation) -> Result<(), UndoError> {
         match &operation.op_type {
@@ -830,7 +790,6 @@ impl FileOperationsManager {
         }
     }
 
-
     fn execute_redo(&self, operation: &UndoableOperation) -> Result<(), UndoError> {
         match &operation.op_type {
             UndoableOperationType::Copy { copied_paths: _ } => {
@@ -927,12 +886,10 @@ impl FileOperationsManager {
         }
     }
 
-
     pub fn clear_history(&mut self) {
         self.undo_stack.clear();
         self.redo_stack.clear();
     }
-
 
     pub fn copy(&mut self, sources: Vec<PathBuf>, dest: PathBuf) -> OperationId {
         let id = self.next_operation_id();
@@ -945,7 +902,6 @@ impl FileOperationsManager {
         id
     }
 
-
     pub fn move_files(&mut self, sources: Vec<PathBuf>, dest: PathBuf) -> OperationId {
         let id = self.next_operation_id();
         let operation = FileOperation::new(id, OperationType::Move, sources, Some(dest));
@@ -956,7 +912,6 @@ impl FileOperationsManager {
         self.error_response_channels.insert(id, (tx, rx));
         id
     }
-
 
     pub fn delete(&mut self, sources: Vec<PathBuf>) -> OperationId {
         let id = self.next_operation_id();
@@ -969,20 +924,17 @@ impl FileOperationsManager {
         id
     }
 
-
     pub fn get_error_response_receiver(&self, id: OperationId) -> Option<ErrorResponseReceiver> {
         self.error_response_channels
             .get(&id)
             .map(|(_, rx)| rx.clone())
     }
 
-
     pub fn send_error_response(&self, id: OperationId, action: ErrorAction) {
         if let Some((tx, _)) = self.error_response_channels.get(&id) {
             let _ = tx.send(ErrorResponse { id, action });
         }
     }
-
 
     pub fn cancel(&mut self, id: OperationId) {
         if let Some(token) = self.cancellation_tokens.get(&id) {
@@ -993,13 +945,11 @@ impl FileOperationsManager {
         }
     }
 
-
     pub fn clear_error(&mut self, id: OperationId) {
         if let Some(op) = self.operations.iter_mut().find(|o| o.id == id) {
             op.current_error = None;
         }
     }
-
 
     pub fn handle_error_response(&mut self, id: OperationId, action: ErrorAction) {
         self.send_error_response(id, action);
@@ -1025,7 +975,6 @@ impl FileOperationsManager {
         }
     }
 
-
     pub fn is_paused_for_error(&self, id: OperationId) -> bool {
         self.operations
             .iter()
@@ -1034,7 +983,6 @@ impl FileOperationsManager {
             .unwrap_or(false)
     }
 
-
     pub fn get_error_response(&mut self, id: OperationId) -> Option<ErrorAction> {
         self.operations
             .iter_mut()
@@ -1042,16 +990,13 @@ impl FileOperationsManager {
             .and_then(|o| o.error_state.take_response())
     }
 
-
     pub fn get_cancellation_token(&self, id: OperationId) -> Option<CancellationToken> {
         self.cancellation_tokens.get(&id).cloned()
     }
 
-
     pub fn operations(&self) -> &[FileOperation] {
         &self.operations
     }
-
 
     pub fn active_operations(&self) -> Vec<&FileOperation> {
         self.operations
@@ -1060,16 +1005,13 @@ impl FileOperationsManager {
             .collect()
     }
 
-
     pub fn get_operation(&self, id: OperationId) -> Option<&FileOperation> {
         self.operations.iter().find(|o| o.id == id)
     }
 
-
     pub fn get_operation_mut(&mut self, id: OperationId) -> Option<&mut FileOperation> {
         self.operations.iter_mut().find(|o| o.id == id)
     }
-
 
     pub fn cleanup_completed(&mut self, max_age: Duration) {
         self.operations.retain(|op| {
@@ -1087,7 +1029,6 @@ impl FileOperationsManager {
         self.error_response_channels
             .retain(|id, _| active_ids.contains(id));
     }
-
 
     pub fn process_updates(&mut self) {
         while let Ok(update) = self.progress_receiver.try_recv() {
@@ -1144,11 +1085,9 @@ impl FileOperationsManager {
         }
     }
 
-
     pub fn has_active_operations(&self) -> bool {
         self.operations.iter().any(|o| o.status.is_active())
     }
-
 
     pub fn active_count(&self) -> usize {
         self.operations
@@ -1164,9 +1103,7 @@ impl Default for FileOperationsManager {
     }
 }
 
-
 pub struct FileOperationExecutor;
-
 
 #[derive(Debug)]
 pub enum FileOpResult {
@@ -1177,10 +1114,8 @@ pub enum FileOpResult {
     WaitingForResponse,
 }
 
-
 #[derive(Debug, Clone)]
 pub struct ErrorHandlingConfig {
-
     pub interactive: bool,
 
     pub default_action: ErrorAction,
@@ -1189,7 +1124,6 @@ pub struct ErrorHandlingConfig {
 }
 
 impl FileOperationExecutor {
-
     pub fn calculate_total_size(sources: &[PathBuf]) -> std::io::Result<(usize, u64)> {
         let mut total_files = 0usize;
         let mut total_bytes = 0u64;
@@ -1224,7 +1158,6 @@ impl FileOperationExecutor {
         Ok(())
     }
 
-
     pub fn execute_copy(
         sources: Vec<PathBuf>,
         dest: PathBuf,
@@ -1234,7 +1167,6 @@ impl FileOperationExecutor {
     ) -> std::io::Result<()> {
         Self::execute_copy_interactive(sources, dest, progress_tx, cancel_token, id, None)
     }
-
 
     pub fn execute_copy_interactive(
         sources: Vec<PathBuf>,
@@ -1282,8 +1214,7 @@ impl FileOperationExecutor {
                 Ok(FileOpResult::Skipped) => {
                     continue;
                 }
-                Ok(FileOpResult::Success) => {
-                }
+                Ok(FileOpResult::Success) => {}
                 Ok(FileOpResult::WaitingForResponse) => {
                     continue;
                 }
@@ -1297,7 +1228,6 @@ impl FileOperationExecutor {
         Ok(())
     }
 
-
     pub fn execute_move(
         sources: Vec<PathBuf>,
         dest: PathBuf,
@@ -1307,7 +1237,6 @@ impl FileOperationExecutor {
     ) -> std::io::Result<()> {
         Self::execute_move_interactive(sources, dest, progress_tx, cancel_token, id, None)
     }
-
 
     pub fn execute_move_interactive(
         sources: Vec<PathBuf>,
@@ -1453,7 +1382,6 @@ impl FileOperationExecutor {
         Ok(())
     }
 
-
     pub fn execute_delete(
         sources: Vec<PathBuf>,
         progress_tx: Sender<ProgressUpdate>,
@@ -1462,7 +1390,6 @@ impl FileOperationExecutor {
     ) -> std::io::Result<()> {
         Self::execute_delete_interactive(sources, progress_tx, cancel_token, id, None)
     }
-
 
     pub fn execute_delete_interactive(
         sources: Vec<PathBuf>,
@@ -1568,7 +1495,6 @@ impl FileOperationExecutor {
         Ok(())
     }
 
-
     fn copy_file_with_error_handling(
         source: &PathBuf,
         dest: &PathBuf,
@@ -1578,7 +1504,6 @@ impl FileOperationExecutor {
     ) -> std::io::Result<FileOpResult> {
         Self::copy_file_interactive(source, dest, progress_tx, cancel_token, id, &None)
     }
-
 
     fn copy_file_interactive(
         source: &PathBuf,
@@ -1775,7 +1700,6 @@ impl FileOperationExecutor {
         Ok(FileOpResult::Success)
     }
 
-
     fn copy_dir_recursive_with_error_handling(
         source: &PathBuf,
         dest: &PathBuf,
@@ -1785,7 +1709,6 @@ impl FileOperationExecutor {
     ) -> std::io::Result<FileOpResult> {
         Self::copy_dir_recursive_interactive(source, dest, progress_tx, cancel_token, id, &None)
     }
-
 
     fn copy_dir_recursive_interactive(
         source: &PathBuf,
@@ -2052,7 +1975,6 @@ mod tests {
         assert_eq!(format!("{}", OperationType::Delete), "Deleting");
     }
 
-
     #[test]
     fn test_undoable_operation_description_copy() {
         let op =
@@ -2217,7 +2139,6 @@ mod tests {
 
         assert_eq!(manager.undo_stack().len(), MAX_UNDO_HISTORY);
     }
-
 
     #[test]
     fn test_operation_error_from_io_permission_denied() {
@@ -2419,17 +2340,14 @@ mod property_tests {
     use super::*;
     use proptest::prelude::*;
 
-
     fn valid_filename() -> impl Strategy<Value = String> {
         "[a-zA-Z0-9_-]{1,20}\\.[a-z]{1,4}"
     }
-
 
     fn valid_path() -> impl Strategy<Value = PathBuf> {
         (valid_filename(), valid_filename())
             .prop_map(|(dir, file)| PathBuf::from(format!("/tmp/{}/{}", dir, file)))
     }
-
 
     fn undoable_operation() -> impl Strategy<Value = UndoableOperation> {
         prop_oneof![

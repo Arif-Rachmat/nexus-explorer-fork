@@ -1,5 +1,3 @@
-
-
 use super::*;
 use crate::models::{CloudSyncStatus, FileEntry, FileType, IconKey, LoadState};
 use proptest::prelude::*;

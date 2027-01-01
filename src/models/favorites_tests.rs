@@ -279,8 +279,6 @@ mod property_tests {
     use proptest::prelude::*;
     use tempfile::TempDir;
 
-
-
     #[test]
     fn property_favorites_add_persistence() {
         let temp = TempDir::new().unwrap();

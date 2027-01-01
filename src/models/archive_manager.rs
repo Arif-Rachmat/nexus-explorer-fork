@@ -8,7 +8,6 @@ use flate2::write::GzEncoder;
 use flate2::Compression;
 use thiserror::Error;
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArchiveFormat {
     Zip,
@@ -21,7 +20,7 @@ pub enum ArchiveFormat {
 impl ArchiveFormat {
     pub fn from_extension(path: &Path) -> Option<Self> {
         let name = path.file_name()?.to_str()?.to_lowercase();
-        
+
         if name.ends_with(".zip") {
             Some(ArchiveFormat::Zip)
         } else if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
@@ -58,7 +57,6 @@ impl ArchiveFormat {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub struct CompressOptions {
     pub format: ArchiveFormat,
@@ -76,7 +74,6 @@ impl Default for CompressOptions {
     }
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverwriteMode {
     Skip,
@@ -84,14 +81,12 @@ pub enum OverwriteMode {
     ReplaceIfNewer,
 }
 
-
 #[derive(Debug, Clone)]
 pub struct ExtractOptions {
     pub destination: PathBuf,
     pub password: Option<String>,
     pub overwrite: OverwriteMode,
 }
-
 
 #[derive(Debug, Clone)]
 pub struct ArchiveEntry {
@@ -102,7 +97,6 @@ pub struct ArchiveEntry {
     pub modified: Option<SystemTime>,
     pub is_encrypted: bool,
 }
-
 
 #[derive(Debug, Clone)]
 pub struct ArchiveProgress {
@@ -138,7 +132,6 @@ impl ArchiveProgress {
     }
 }
 
-
 #[derive(Debug, Error)]
 pub enum ArchiveError {
     #[error("Invalid archive: {0}")]
@@ -165,7 +158,6 @@ pub enum ArchiveError {
     #[error("ZIP error: {0}")]
     ZipError(#[from] zip::result::ZipError),
 }
-
 
 pub struct ArchiveManager {
     supported_formats: Vec<ArchiveFormat>,
@@ -196,20 +188,23 @@ impl ArchiveManager {
         ArchiveFormat::from_extension(path).is_some()
     }
 
-
-
     pub fn list_contents(&self, archive_path: &Path) -> Result<Vec<ArchiveEntry>, ArchiveError> {
-        let format = ArchiveFormat::from_extension(archive_path)
-            .ok_or_else(|| ArchiveError::UnsupportedFormat(
-                archive_path.extension().map(|e| e.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "unknown".to_string())
-            ))?;
+        let format = ArchiveFormat::from_extension(archive_path).ok_or_else(|| {
+            ArchiveError::UnsupportedFormat(
+                archive_path
+                    .extension()
+                    .map(|e| e.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "unknown".to_string()),
+            )
+        })?;
 
         match format {
             ArchiveFormat::Zip => self.list_zip_contents(archive_path),
             ArchiveFormat::TarGz => self.list_tar_gz_contents(archive_path),
             ArchiveFormat::SevenZip => self.list_7z_contents(archive_path),
-            _ => Err(ArchiveError::UnsupportedFormat(format.display_name().to_string())),
+            _ => Err(ArchiveError::UnsupportedFormat(
+                format.display_name().to_string(),
+            )),
         }
     }
 
@@ -217,9 +212,9 @@ impl ArchiveManager {
         let file = File::open(archive_path)?;
         let reader = BufReader::new(file);
         let mut archive = zip::ZipArchive::new(reader)?;
-        
+
         let mut entries = Vec::with_capacity(archive.len());
-        
+
         for i in 0..archive.len() {
             let file = archive.by_index(i)?;
             entries.push(ArchiveEntry {
@@ -229,9 +224,7 @@ impl ArchiveManager {
                 compressed_size: file.compressed_size(),
                 modified: file.last_modified().and_then(|dt| {
                     use std::time::{Duration, UNIX_EPOCH};
-                    let secs = dt.to_time()
-                        .map(|t| t.unix_timestamp() as u64)
-                        .unwrap_or(0);
+                    let secs = dt.to_time().map(|t| t.unix_timestamp() as u64).unwrap_or(0);
                     if secs > 0 {
                         Some(UNIX_EPOCH + Duration::from_secs(secs))
                     } else {
@@ -241,7 +234,7 @@ impl ArchiveManager {
                 is_encrypted: file.encrypted(),
             });
         }
-        
+
         Ok(entries)
     }
 
@@ -250,13 +243,13 @@ impl ArchiveManager {
         let reader = BufReader::new(file);
         let decoder = GzDecoder::new(reader);
         let mut archive = tar::Archive::new(decoder);
-        
+
         let mut entries = Vec::new();
-        
+
         for entry_result in archive.entries()? {
             let entry = entry_result?;
             let header = entry.header();
-            
+
             entries.push(ArchiveEntry {
                 path: entry.path()?.to_string_lossy().to_string(),
                 is_dir: header.entry_type().is_dir(),
@@ -269,13 +262,13 @@ impl ArchiveManager {
                 is_encrypted: false,
             });
         }
-        
+
         Ok(entries)
     }
 
     fn list_7z_contents(&self, archive_path: &Path) -> Result<Vec<ArchiveEntry>, ArchiveError> {
         let mut entries = Vec::new();
-        
+
         sevenz_rust::decompress_file_with_extract_fn(archive_path, ".", |entry, _, _| {
             entries.push(ArchiveEntry {
                 path: entry.name().to_string(),
@@ -286,16 +279,15 @@ impl ArchiveManager {
                 is_encrypted: entry.has_stream() && entry.compressed_size > 0,
             });
             Ok(false)
-        }).map_err(|e| ArchiveError::InvalidArchive(e.to_string()))?;
-        
+        })
+        .map_err(|e| ArchiveError::InvalidArchive(e.to_string()))?;
+
         Ok(entries)
     }
-
 
     pub fn get_total_uncompressed_size(&self, entries: &[ArchiveEntry]) -> u64 {
         entries.iter().filter(|e| !e.is_dir).map(|e| e.size).sum()
     }
-
 
     pub fn compress<F>(
         &self,
@@ -311,27 +303,31 @@ impl ArchiveManager {
             ArchiveFormat::Zip => self.compress_zip(paths, output, options, progress_callback),
             ArchiveFormat::TarGz => self.compress_tar_gz(paths, output, options, progress_callback),
             ArchiveFormat::SevenZip => self.compress_7z(paths, output, options, progress_callback),
-            _ => Err(ArchiveError::UnsupportedFormat(options.format.display_name().to_string())),
+            _ => Err(ArchiveError::UnsupportedFormat(
+                options.format.display_name().to_string(),
+            )),
         }
     }
 
     fn collect_files(&self, paths: &[PathBuf]) -> io::Result<Vec<(PathBuf, PathBuf)>> {
         let mut files = Vec::new();
-        
+
         for path in paths {
             if path.is_file() {
-                let name = path.file_name()
+                let name = path
+                    .file_name()
                     .map(|n| PathBuf::from(n))
                     .unwrap_or_else(|| path.clone());
                 files.push((path.clone(), name));
             } else if path.is_dir() {
-                let base_name = path.file_name()
+                let base_name = path
+                    .file_name()
                     .map(|n| PathBuf::from(n))
                     .unwrap_or_else(|| PathBuf::from("archive"));
                 self.collect_dir_files(path, &base_name, &mut files)?;
             }
         }
-        
+
         Ok(files)
     }
 
@@ -345,7 +341,7 @@ impl ArchiveManager {
             let entry = entry?;
             let path = entry.path();
             let relative = base.join(entry.file_name());
-            
+
             if path.is_file() {
                 files.push((path, relative));
             } else if path.is_dir() {
@@ -354,7 +350,6 @@ impl ArchiveManager {
         }
         Ok(())
     }
-
 
     fn compress_zip<F>(
         &self,
@@ -367,33 +362,34 @@ impl ArchiveManager {
         F: Fn(ArchiveProgress),
     {
         let files = self.collect_files(paths)?;
-        let total_bytes: u64 = files.iter()
+        let total_bytes: u64 = files
+            .iter()
             .filter_map(|(p, _)| fs::metadata(p).ok())
             .map(|m| m.len())
             .sum();
-        
+
         let mut progress = ArchiveProgress::new(files.len(), total_bytes);
-        
+
         let file = File::create(output)?;
         let writer = BufWriter::new(file);
         let mut zip = zip::ZipWriter::new(writer);
-        
+
         let zip_options = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated)
             .compression_level(Some(options.compression_level as i64));
-        
+
         let mut bytes_written = 0u64;
-        
+
         for (index, (source_path, archive_path)) in files.iter().enumerate() {
             let archive_name = archive_path.to_string_lossy();
             progress.update(&archive_name, index, bytes_written);
             progress_callback(progress.clone());
-            
+
             zip.start_file(&*archive_name, zip_options)?;
-            
+
             let mut source_file = File::open(source_path)?;
             let mut buffer = vec![0u8; 8192];
-            
+
             loop {
                 let bytes_read = source_file.read(&mut buffer)?;
                 if bytes_read == 0 {
@@ -403,13 +399,13 @@ impl ArchiveManager {
                 bytes_written += bytes_read as u64;
             }
         }
-        
+
         zip.finish()?;
-        
+
         progress.update("Complete", files.len(), total_bytes);
         progress.percentage = 100.0;
         progress_callback(progress);
-        
+
         Ok(())
     }
 
@@ -424,13 +420,14 @@ impl ArchiveManager {
         F: Fn(ArchiveProgress),
     {
         let files = self.collect_files(paths)?;
-        let total_bytes: u64 = files.iter()
+        let total_bytes: u64 = files
+            .iter()
             .filter_map(|(p, _)| fs::metadata(p).ok())
             .map(|m| m.len())
             .sum();
-        
+
         let mut progress = ArchiveProgress::new(files.len(), total_bytes);
-        
+
         let file = File::create(output)?;
         let writer = BufWriter::new(file);
         let level = match options.compression_level {
@@ -440,27 +437,27 @@ impl ArchiveManager {
         };
         let encoder = GzEncoder::new(writer, level);
         let mut tar = tar::Builder::new(encoder);
-        
+
         let mut bytes_written = 0u64;
-        
+
         for (index, (source_path, archive_path)) in files.iter().enumerate() {
             let archive_name = archive_path.to_string_lossy();
             progress.update(&archive_name, index, bytes_written);
             progress_callback(progress.clone());
-            
+
             let metadata = fs::metadata(source_path)?;
             bytes_written += metadata.len();
-            
+
             tar.append_path_with_name(source_path, archive_path)
                 .map_err(|e| ArchiveError::CompressionFailed(e.to_string()))?;
         }
-        
+
         tar.finish()?;
-        
+
         progress.update("Complete", files.len(), total_bytes);
         progress.percentage = 100.0;
         progress_callback(progress);
-        
+
         Ok(())
     }
 
@@ -475,48 +472,47 @@ impl ArchiveManager {
         F: Fn(ArchiveProgress),
     {
         let files = self.collect_files(paths)?;
-        let total_bytes: u64 = files.iter()
+        let total_bytes: u64 = files
+            .iter()
             .filter_map(|(p, _)| fs::metadata(p).ok())
             .map(|m| m.len())
             .sum();
-        
+
         let mut progress = ArchiveProgress::new(files.len(), total_bytes);
         progress_callback(progress.clone());
-        
+
         let temp_dir = std::env::temp_dir().join(format!("nexus_7z_{}", std::process::id()));
         fs::create_dir_all(&temp_dir)?;
-        
+
         let mut bytes_copied = 0u64;
-        
+
         for (index, (source_path, archive_path)) in files.iter().enumerate() {
             let dest_path = temp_dir.join(archive_path);
-            
+
             if let Some(parent) = dest_path.parent() {
                 fs::create_dir_all(parent)?;
             }
-            
+
             fs::copy(source_path, &dest_path)?;
-            
+
             let metadata = fs::metadata(source_path)?;
             bytes_copied += metadata.len();
-            
+
             progress.update(&archive_path.to_string_lossy(), index, bytes_copied);
             progress_callback(progress.clone());
         }
-        
+
         sevenz_rust::compress_to_path(&temp_dir, output)
             .map_err(|e| ArchiveError::CompressionFailed(e.to_string()))?;
-        
+
         let _ = fs::remove_dir_all(&temp_dir);
-        
+
         progress.update("Complete", files.len(), total_bytes);
         progress.percentage = 100.0;
         progress_callback(progress);
-        
+
         Ok(())
     }
-
-
 
     pub fn extract<F>(
         &self,
@@ -527,11 +523,14 @@ impl ArchiveManager {
     where
         F: Fn(ArchiveProgress),
     {
-        let format = ArchiveFormat::from_extension(archive_path)
-            .ok_or_else(|| ArchiveError::UnsupportedFormat(
-                archive_path.extension().map(|e| e.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "unknown".to_string())
-            ))?;
+        let format = ArchiveFormat::from_extension(archive_path).ok_or_else(|| {
+            ArchiveError::UnsupportedFormat(
+                archive_path
+                    .extension()
+                    .map(|e| e.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "unknown".to_string()),
+            )
+        })?;
 
         fs::create_dir_all(&options.destination)?;
 
@@ -539,7 +538,9 @@ impl ArchiveManager {
             ArchiveFormat::Zip => self.extract_zip(archive_path, options, progress_callback),
             ArchiveFormat::TarGz => self.extract_tar_gz(archive_path, options, progress_callback),
             ArchiveFormat::SevenZip => self.extract_7z(archive_path, options, progress_callback),
-            _ => Err(ArchiveError::UnsupportedFormat(format.display_name().to_string())),
+            _ => Err(ArchiveError::UnsupportedFormat(
+                format.display_name().to_string(),
+            )),
         }
     }
 
@@ -555,7 +556,7 @@ impl ArchiveManager {
         let file = File::open(archive_path)?;
         let reader = BufReader::new(file);
         let mut archive = zip::ZipArchive::new(reader)?;
-        
+
         let total_files = archive.len();
         let mut total_bytes: u64 = 0;
         for i in 0..total_files {
@@ -563,17 +564,17 @@ impl ArchiveManager {
                 total_bytes += f.size();
             }
         }
-        
+
         let mut progress = ArchiveProgress::new(total_files, total_bytes);
         let mut bytes_extracted = 0u64;
-        
+
         for i in 0..total_files {
             let mut file = archive.by_index(i)?;
             let file_name = file.name().to_string();
-            
+
             progress.update(&file_name, i, bytes_extracted);
             progress_callback(progress.clone());
-            
+
             if file.encrypted() {
                 if options.password.is_some() {
                     return Err(ArchiveError::PasswordRequired);
@@ -581,9 +582,9 @@ impl ArchiveManager {
                     return Err(ArchiveError::PasswordRequired);
                 }
             }
-            
+
             let out_path = options.destination.join(&file_name);
-            
+
             if out_path.exists() {
                 match options.overwrite {
                     OverwriteMode::Skip => {
@@ -591,15 +592,17 @@ impl ArchiveManager {
                         continue;
                     }
                     OverwriteMode::ReplaceIfNewer => {
-                        if let (Ok(existing_meta), Some(archive_time)) = 
-                            (fs::metadata(&out_path), file.last_modified()) 
+                        if let (Ok(existing_meta), Some(archive_time)) =
+                            (fs::metadata(&out_path), file.last_modified())
                         {
                             if let Ok(existing_time) = existing_meta.modified() {
                                 use std::time::{Duration, UNIX_EPOCH};
-                                let archive_secs = archive_time.to_time()
+                                let archive_secs = archive_time
+                                    .to_time()
                                     .map(|t| t.unix_timestamp() as u64)
                                     .unwrap_or(0);
-                                let archive_system_time = UNIX_EPOCH + Duration::from_secs(archive_secs);
+                                let archive_system_time =
+                                    UNIX_EPOCH + Duration::from_secs(archive_secs);
                                 if existing_time >= archive_system_time {
                                     bytes_extracted += file.size();
                                     continue;
@@ -610,25 +613,25 @@ impl ArchiveManager {
                     OverwriteMode::Replace => {}
                 }
             }
-            
+
             if file.is_dir() {
                 fs::create_dir_all(&out_path)?;
             } else {
                 if let Some(parent) = out_path.parent() {
                     fs::create_dir_all(parent)?;
                 }
-                
+
                 let mut out_file = File::create(&out_path)?;
                 io::copy(&mut file, &mut out_file)?;
             }
-            
+
             bytes_extracted += file.size();
         }
-        
+
         progress.update("Complete", total_files, total_bytes);
         progress.percentage = 100.0;
         progress_callback(progress);
-        
+
         Ok(())
     }
 
@@ -645,38 +648,43 @@ impl ArchiveManager {
         let reader = BufReader::new(file);
         let decoder = GzDecoder::new(reader);
         let mut archive = tar::Archive::new(decoder);
-        
-        let entries_info: Vec<(String, u64, bool)> = archive.entries()?
+
+        let entries_info: Vec<(String, u64, bool)> = archive
+            .entries()?
             .filter_map(|e| e.ok())
             .map(|e| {
-                let path = e.path().ok().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+                let path = e
+                    .path()
+                    .ok()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or_default();
                 let size = e.header().size().unwrap_or(0);
                 let is_dir = e.header().entry_type().is_dir();
                 (path, size, is_dir)
             })
             .collect();
-        
+
         let total_files = entries_info.len();
         let total_bytes: u64 = entries_info.iter().map(|(_, s, _)| *s).sum();
-        
+
         let file = File::open(archive_path)?;
         let reader = BufReader::new(file);
         let decoder = GzDecoder::new(reader);
         let mut archive = tar::Archive::new(decoder);
-        
+
         let mut progress = ArchiveProgress::new(total_files, total_bytes);
         let mut bytes_extracted = 0u64;
-        
+
         for (index, entry_result) in archive.entries()?.enumerate() {
             let mut entry = entry_result?;
             let path = entry.path()?.to_string_lossy().to_string();
             let size = entry.header().size().unwrap_or(0);
-            
+
             progress.update(&path, index, bytes_extracted);
             progress_callback(progress.clone());
-            
+
             let out_path = options.destination.join(&path);
-            
+
             if out_path.exists() {
                 match options.overwrite {
                     OverwriteMode::Skip => {
@@ -684,12 +692,13 @@ impl ArchiveManager {
                         continue;
                     }
                     OverwriteMode::ReplaceIfNewer => {
-                        if let (Ok(existing_meta), Ok(archive_mtime)) = 
-                            (fs::metadata(&out_path), entry.header().mtime()) 
+                        if let (Ok(existing_meta), Ok(archive_mtime)) =
+                            (fs::metadata(&out_path), entry.header().mtime())
                         {
                             if let Ok(existing_time) = existing_meta.modified() {
                                 use std::time::{Duration, UNIX_EPOCH};
-                                let archive_system_time = UNIX_EPOCH + Duration::from_secs(archive_mtime);
+                                let archive_system_time =
+                                    UNIX_EPOCH + Duration::from_secs(archive_mtime);
                                 if existing_time >= archive_system_time {
                                     bytes_extracted += size;
                                     continue;
@@ -700,17 +709,18 @@ impl ArchiveManager {
                     OverwriteMode::Replace => {}
                 }
             }
-            
-            entry.unpack_in(&options.destination)
+
+            entry
+                .unpack_in(&options.destination)
                 .map_err(|e| ArchiveError::ExtractionFailed(e.to_string()))?;
-            
+
             bytes_extracted += size;
         }
-        
+
         progress.update("Complete", total_files, total_bytes);
         progress.percentage = 100.0;
         progress_callback(progress);
-        
+
         Ok(())
     }
 
@@ -726,13 +736,13 @@ impl ArchiveManager {
         let entries = self.list_7z_contents(archive_path)?;
         let total_files = entries.len();
         let total_bytes: u64 = entries.iter().map(|e| e.size).sum();
-        
+
         let mut progress = ArchiveProgress::new(total_files, total_bytes);
         progress_callback(progress.clone());
-        
+
         let mut current_index = 0usize;
         let mut bytes_extracted = 0u64;
-        
+
         sevenz_rust::decompress_file_with_extract_fn(
             archive_path,
             &options.destination,
@@ -740,9 +750,9 @@ impl ArchiveManager {
                 let file_name = entry.name().to_string();
                 progress.update(&file_name, current_index, bytes_extracted);
                 progress_callback(progress.clone());
-                
+
                 let out_path = dest.join(entry.name());
-                
+
                 if out_path.exists() {
                     match options.overwrite {
                         OverwriteMode::Skip => {
@@ -753,31 +763,31 @@ impl ArchiveManager {
                         _ => {}
                     }
                 }
-                
+
                 if entry.is_directory() {
                     fs::create_dir_all(&out_path)?;
                 } else {
                     if let Some(parent) = out_path.parent() {
                         fs::create_dir_all(parent)?;
                     }
-                    
+
                     let mut out_file = File::create(&out_path)?;
                     io::copy(reader, &mut out_file)?;
                 }
-                
+
                 bytes_extracted += entry.size();
                 current_index += 1;
                 Ok(true)
             },
-        ).map_err(|e| ArchiveError::ExtractionFailed(e.to_string()))?;
-        
+        )
+        .map_err(|e| ArchiveError::ExtractionFailed(e.to_string()))?;
+
         progress.update("Complete", total_files, total_bytes);
         progress.percentage = 100.0;
         progress_callback(progress);
-        
+
         Ok(())
     }
-
 
     pub fn extract_file(
         &self,
@@ -791,7 +801,7 @@ impl ArchiveManager {
         match format {
             ArchiveFormat::Zip => self.extract_zip_file(archive_path, file_path, destination),
             _ => Err(ArchiveError::UnsupportedFormat(
-                "Single file extraction only supported for ZIP".to_string()
+                "Single file extraction only supported for ZIP".to_string(),
             )),
         }
     }
@@ -805,16 +815,16 @@ impl ArchiveManager {
         let file = File::open(archive_path)?;
         let reader = BufReader::new(file);
         let mut archive = zip::ZipArchive::new(reader)?;
-        
+
         let mut zip_file = archive.by_name(file_path)?;
-        
+
         if let Some(parent) = destination.parent() {
             fs::create_dir_all(parent)?;
         }
-        
+
         let mut out_file = File::create(destination)?;
         io::copy(&mut zip_file, &mut out_file)?;
-        
+
         Ok(())
     }
 }

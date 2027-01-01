@@ -3,7 +3,6 @@ use thiserror::Error;
 
 use super::device_monitor::{Device, DeviceEvent, DeviceId, DeviceResult, SmartData};
 
-
 #[derive(Debug, Error)]
 pub enum PlatformError {
     #[error("Device not found: {0:?}")]
@@ -33,7 +32,6 @@ pub enum PlatformError {
 
 pub type PlatformResult<T> = std::result::Result<T, PlatformError>;
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FileSystemType {
     Fat32,
@@ -48,7 +46,6 @@ pub enum FileSystemType {
 }
 
 impl FileSystemType {
-
     pub fn display_name(&self) -> &'static str {
         match self {
             FileSystemType::Fat32 => "FAT32",
@@ -63,22 +60,25 @@ impl FileSystemType {
         }
     }
 
-
-
     pub fn compatibility_info(&self) -> &'static str {
         match self {
             FileSystemType::Fat32 => "Compatible with Windows, macOS, Linux. Max file size: 4GB",
             FileSystemType::ExFat => "Compatible with Windows, macOS, Linux. No file size limit",
-            FileSystemType::Ntfs => "Native Windows. Read-only on macOS, read-write on Linux with ntfs-3g",
+            FileSystemType::Ntfs => {
+                "Native Windows. Read-only on macOS, read-write on Linux with ntfs-3g"
+            }
             FileSystemType::ReFS => "Windows Server only. Not compatible with macOS or Linux",
             FileSystemType::Apfs => "Native macOS. Not compatible with Windows or Linux",
-            FileSystemType::HfsPlus => "Legacy macOS. Read-only on Windows with drivers, limited Linux support",
-            FileSystemType::Ext4 => "Native Linux. Not compatible with Windows or macOS without drivers",
+            FileSystemType::HfsPlus => {
+                "Legacy macOS. Read-only on Windows with drivers, limited Linux support"
+            }
+            FileSystemType::Ext4 => {
+                "Native Linux. Not compatible with Windows or macOS without drivers"
+            }
             FileSystemType::Btrfs => "Linux only. Advanced features like snapshots and compression",
             FileSystemType::Xfs => "Linux only. High-performance for large files",
         }
     }
-
 
     pub fn is_available_on_current_platform(&self) -> bool {
         #[cfg(target_os = "windows")]
@@ -119,7 +119,6 @@ impl FileSystemType {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub struct FormatOptions {
     pub filesystem: FileSystemType,
@@ -138,7 +137,6 @@ impl Default for FormatOptions {
         }
     }
 }
-
 
 #[derive(Debug, Clone)]
 pub struct ContextMenuItem {
@@ -176,10 +174,8 @@ impl ContextMenuItem {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub enum PlatformAction {
-
     Eject(DeviceId),
 
     Format(DeviceId, FormatOptions),
@@ -201,149 +197,41 @@ pub enum PlatformAction {
     Custom(String, Vec<String>),
 }
 
-
-
-
-
-
-
 pub trait PlatformAdapter: Send + Sync {
-
-
-
-
     fn enumerate_devices(&self) -> Vec<Device>;
-
-
-
-
-
-
-
-
-
-
-
 
     fn start_monitoring(&self, sender: flume::Sender<DeviceEvent>) -> PlatformResult<()>;
 
-
-
-
-
     fn stop_monitoring(&self) -> PlatformResult<()>;
-
-
-
-
-
-
-
-
-
-
-
 
     fn eject_device(&self, device_id: DeviceId) -> PlatformResult<()>;
 
-
-
-
-
-
-
-
-
-
-
-
-
     fn format_device(&self, device_id: DeviceId, options: FormatOptions) -> PlatformResult<()>;
-
-
-
-
-
-
-
-
-
-
-
-
 
     fn get_smart_data(&self, device_id: DeviceId) -> PlatformResult<Option<SmartData>>;
 
-
-
-
-
-
-
-
-
-
-
-
     fn mount_image(&self, path: &Path) -> PlatformResult<PathBuf>;
-
-
-
-
-
-
-
-
-
-
 
     fn unmount_image(&self, mount_point: &Path) -> PlatformResult<()>;
 
-
-
-
-
-
-
-
-
-
-
     fn get_context_menu_items(&self, paths: &[PathBuf]) -> Vec<ContextMenuItem>;
-
-
-
-
-
-
-
-
-
-
-
 
     fn execute_action(&self, action: PlatformAction) -> PlatformResult<()>;
 
-
-
-
-
     fn available_filesystems(&self) -> Vec<FileSystemType>;
-
 
     fn is_monitoring(&self) -> bool;
 }
 
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-
 
 #[cfg(target_os = "windows")]
 pub struct WindowsAdapter {
     is_monitoring: Arc<AtomicBool>,
     wmi_enumerator: super::windows_wmi::WmiDeviceEnumerator,
-    notification_monitor: std::sync::Mutex<super::windows_device_notifications::WindowsDeviceNotificationMonitor>,
+    notification_monitor:
+        std::sync::Mutex<super::windows_device_notifications::WindowsDeviceNotificationMonitor>,
 }
 
 #[cfg(target_os = "windows")]
@@ -353,11 +241,10 @@ impl WindowsAdapter {
             is_monitoring: Arc::new(AtomicBool::new(false)),
             wmi_enumerator: super::windows_wmi::WmiDeviceEnumerator::new(),
             notification_monitor: std::sync::Mutex::new(
-                super::windows_device_notifications::WindowsDeviceNotificationMonitor::new()
+                super::windows_device_notifications::WindowsDeviceNotificationMonitor::new(),
             ),
         }
     }
-
 
     pub fn get_device_info(&self, drive_letter: &str) -> Option<super::windows_wmi::WmiDeviceInfo> {
         self.wmi_enumerator.get_device_info(drive_letter)
@@ -380,7 +267,7 @@ impl PlatformAdapter for WindowsAdapter {
         }
 
         let mut devices = Vec::new();
-        
+
         for letter in b'A'..=b'Z' {
             let drive_path = format!("{}:\\", letter as char);
             let path = PathBuf::from(&drive_path);
@@ -395,8 +282,8 @@ impl PlatformAdapter for WindowsAdapter {
 
             let is_removable = matches!(
                 device_type,
-                super::device_monitor::DeviceType::UsbDrive 
-                    | super::device_monitor::DeviceType::ExternalDrive 
+                super::device_monitor::DeviceType::UsbDrive
+                    | super::device_monitor::DeviceType::ExternalDrive
                     | super::device_monitor::DeviceType::OpticalDrive
             );
 
@@ -414,7 +301,7 @@ impl PlatformAdapter for WindowsAdapter {
 
             devices.push(device);
         }
-        
+
         devices
     }
 
@@ -423,12 +310,15 @@ impl PlatformAdapter for WindowsAdapter {
             return Ok(());
         }
 
-        let mut monitor = self.notification_monitor.lock()
+        let mut monitor = self
+            .notification_monitor
+            .lock()
             .map_err(|e| PlatformError::PlatformNotSupported(format!("Lock error: {}", e)))?;
-        
-        monitor.start(sender)
+
+        monitor
+            .start(sender)
             .map_err(|e| PlatformError::PlatformNotSupported(e))?;
-        
+
         self.is_monitoring.store(true, Ordering::SeqCst);
         Ok(())
     }
@@ -443,16 +333,21 @@ impl PlatformAdapter for WindowsAdapter {
 
     fn eject_device(&self, device_id: DeviceId) -> PlatformResult<()> {
         let devices = self.enumerate_devices();
-        let device = devices.iter()
+        let device = devices
+            .iter()
             .find(|d| d.id.0 == device_id.0)
             .ok_or(PlatformError::DeviceNotFound(device_id))?;
 
         if !device.is_removable {
-            return Err(PlatformError::EjectFailed("Device is not removable".to_string()));
+            return Err(PlatformError::EjectFailed(
+                "Device is not removable".to_string(),
+            ));
         }
 
         let path_str = device.path.to_string_lossy();
-        let drive_letter = path_str.chars().next()
+        let drive_letter = path_str
+            .chars()
+            .next()
             .ok_or(PlatformError::EjectFailed("Invalid drive path".to_string()))?;
 
         eject_windows_drive(drive_letter)
@@ -460,22 +355,27 @@ impl PlatformAdapter for WindowsAdapter {
 
     fn format_device(&self, device_id: DeviceId, options: FormatOptions) -> PlatformResult<()> {
         let devices = self.enumerate_devices();
-        let device = devices.iter()
+        let device = devices
+            .iter()
             .find(|d| d.id.0 == device_id.0)
             .ok_or(PlatformError::DeviceNotFound(device_id))?;
 
         let path_str = device.path.to_string_lossy();
-        let drive_letter = path_str.chars().next()
-            .ok_or(PlatformError::FormatFailed("Invalid drive path".to_string()))?;
+        let drive_letter = path_str.chars().next().ok_or(PlatformError::FormatFailed(
+            "Invalid drive path".to_string(),
+        ))?;
 
         let fs_param = match options.filesystem {
             FileSystemType::Ntfs => "NTFS",
             FileSystemType::Fat32 => "FAT32",
             FileSystemType::ExFat => "EXFAT",
             FileSystemType::ReFS => "REFS",
-            _ => return Err(PlatformError::FormatFailed(
-                format!("Filesystem {:?} not supported on Windows", options.filesystem)
-            )),
+            _ => {
+                return Err(PlatformError::FormatFailed(format!(
+                    "Filesystem {:?} not supported on Windows",
+                    options.filesystem
+                )))
+            }
         };
 
         let mut args = vec![
@@ -508,13 +408,13 @@ impl PlatformAdapter for WindowsAdapter {
         } else {
             let error = String::from_utf8_lossy(&output.stderr);
             let stdout = String::from_utf8_lossy(&output.stdout);
-            
+
             let error_msg = if error.is_empty() {
                 stdout.to_string()
             } else {
                 error.to_string()
             };
-            
+
             Err(PlatformError::FormatFailed(error_msg))
         }
     }
@@ -540,8 +440,15 @@ impl PlatformAdapter for WindowsAdapter {
         if paths.len() == 1 {
             if let Some(ext) = paths[0].extension().and_then(|e| e.to_str()) {
                 let ext_lower = ext.to_lowercase();
-                if ext_lower == "iso" || ext_lower == "vhd" || ext_lower == "vhdx" || ext_lower == "img" {
-                    items.insert(0, ContextMenuItem::new("mount_image", "Mount").with_icon("disc"));
+                if ext_lower == "iso"
+                    || ext_lower == "vhd"
+                    || ext_lower == "vhdx"
+                    || ext_lower == "img"
+                {
+                    items.insert(
+                        0,
+                        ContextMenuItem::new("mount_image", "Mount").with_icon("disc"),
+                    );
                 }
             }
         }
@@ -550,7 +457,9 @@ impl PlatformAdapter for WindowsAdapter {
     }
 
     fn execute_action(&self, action: PlatformAction) -> PlatformResult<()> {
-        Err(PlatformError::PlatformNotSupported("Action not yet implemented".to_string()))
+        Err(PlatformError::PlatformNotSupported(
+            "Action not yet implemented".to_string(),
+        ))
     }
 
     fn available_filesystems(&self) -> Vec<FileSystemType> {
@@ -567,9 +476,11 @@ impl PlatformAdapter for WindowsAdapter {
     }
 }
 
-
 #[cfg(target_os = "windows")]
-fn format_drive_name_by_type(letter: char, device_type: &super::device_monitor::DeviceType) -> String {
+fn format_drive_name_by_type(
+    letter: char,
+    device_type: &super::device_monitor::DeviceType,
+) -> String {
     let type_name = match device_type {
         super::device_monitor::DeviceType::InternalDrive => "Local Disk",
         super::device_monitor::DeviceType::UsbDrive => "USB Drive",
@@ -653,13 +564,15 @@ fn get_windows_volume_name(path: &PathBuf) -> Option<String> {
     None
 }
 
-
 #[cfg(target_os = "windows")]
 fn eject_windows_drive(drive_letter: char) -> PlatformResult<()> {
     use std::os::windows::ffi::OsStrExt;
 
     let volume_path = format!("\\\\.\\{}:", drive_letter);
-    let wide_path: Vec<u16> = volume_path.encode_utf16().chain(std::iter::once(0)).collect();
+    let wide_path: Vec<u16> = volume_path
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
 
     unsafe {
         const GENERIC_READ: u32 = 0x80000000;
@@ -667,7 +580,8 @@ fn eject_windows_drive(drive_letter: char) -> PlatformResult<()> {
         let handle = windows_sys::Win32::Storage::FileSystem::CreateFileW(
             wide_path.as_ptr(),
             GENERIC_READ | GENERIC_WRITE,
-            windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ | windows_sys::Win32::Storage::FileSystem::FILE_SHARE_WRITE,
+            windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ
+                | windows_sys::Win32::Storage::FileSystem::FILE_SHARE_WRITE,
             std::ptr::null(),
             windows_sys::Win32::Storage::FileSystem::OPEN_EXISTING,
             0,
@@ -742,7 +656,6 @@ fn eject_windows_drive(drive_letter: char) -> PlatformResult<()> {
     Ok(())
 }
 
-
 #[cfg(target_os = "windows")]
 fn eject_windows_drive_powershell(drive_letter: char) -> PlatformResult<()> {
     let script = format!(
@@ -762,7 +675,7 @@ fn eject_windows_drive_powershell(drive_letter: char) -> PlatformResult<()> {
         let error = String::from_utf8_lossy(&output.stderr);
         if error.is_empty() {
             Err(PlatformError::EjectFailed(
-                "Failed to eject drive. The drive may be in use.".to_string()
+                "Failed to eject drive. The drive may be in use.".to_string(),
             ))
         } else {
             Err(PlatformError::EjectFailed(error.to_string()))
@@ -770,16 +683,16 @@ fn eject_windows_drive_powershell(drive_letter: char) -> PlatformResult<()> {
     }
 }
 
-
 #[cfg(target_os = "windows")]
 fn mount_windows_disk_image(path: &Path) -> PlatformResult<PathBuf> {
     let path_str = path.to_string_lossy();
-    
-    let ext = path.extension()
+
+    let ext = path
+        .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_lowercase())
         .unwrap_or_default();
-    
+
     let script = format!(
         "$image = Mount-DiskImage -ImagePath '{}' -PassThru; \
          $volume = $image | Get-Volume; \
@@ -800,38 +713,36 @@ fn mount_windows_disk_image(path: &Path) -> PlatformResult<PathBuf> {
 
     if !output.status.success() {
         let error = String::from_utf8_lossy(&output.stderr);
-        return Err(PlatformError::MountFailed(
-            if error.is_empty() {
-                "Failed to mount disk image".to_string()
-            } else {
-                error.to_string()
-            }
-        ));
+        return Err(PlatformError::MountFailed(if error.is_empty() {
+            "Failed to mount disk image".to_string()
+        } else {
+            error.to_string()
+        }));
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let drive_letter = stdout.trim();
-    
+
     if drive_letter.is_empty() || !drive_letter.ends_with(':') {
         return get_mounted_image_path(path);
     }
 
     let mount_point = PathBuf::from(format!("{}\\", drive_letter));
-    
+
     if mount_point.exists() {
         Ok(mount_point)
     } else {
-        Err(PlatformError::MountFailed(
-            format!("Mount point {} does not exist after mounting", drive_letter)
-        ))
+        Err(PlatformError::MountFailed(format!(
+            "Mount point {} does not exist after mounting",
+            drive_letter
+        )))
     }
 }
-
 
 #[cfg(target_os = "windows")]
 fn get_mounted_image_path(image_path: &Path) -> PlatformResult<PathBuf> {
     let path_str = image_path.to_string_lossy();
-    
+
     let script = format!(
         "$image = Get-DiskImage -ImagePath '{}'; \
          if ($image.Attached) {{ \
@@ -854,24 +765,25 @@ fn get_mounted_image_path(image_path: &Path) -> PlatformResult<PathBuf> {
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let drive_letter = stdout.trim();
-    
+
     if drive_letter.is_empty() || !drive_letter.ends_with(':') {
         return Err(PlatformError::MountFailed(
-            "Could not determine mount point for disk image".to_string()
+            "Could not determine mount point for disk image".to_string(),
         ));
     }
 
     Ok(PathBuf::from(format!("{}\\", drive_letter)))
 }
 
-
 #[cfg(target_os = "windows")]
 fn unmount_windows_disk_image(mount_point: &Path) -> PlatformResult<()> {
     let path_str = mount_point.to_string_lossy();
-    
-    let drive_letter = path_str.chars().next()
+
+    let drive_letter = path_str
+        .chars()
+        .next()
         .ok_or_else(|| PlatformError::MountFailed("Invalid mount point".to_string()))?;
-    
+
     let script = format!(
         "$volume = Get-Volume -DriveLetter '{}' -ErrorAction SilentlyContinue; \
          if ($volume) {{ \
@@ -900,24 +812,22 @@ fn unmount_windows_disk_image(mount_point: &Path) -> PlatformResult<()> {
     match result {
         "OK" => Ok(()),
         "NOT_IMAGE" => Err(PlatformError::MountFailed(
-            "The specified path is not a mounted disk image".to_string()
+            "The specified path is not a mounted disk image".to_string(),
         )),
-        "NOT_FOUND" => Err(PlatformError::MountFailed(
-            format!("Volume {} not found", drive_letter)
-        )),
+        "NOT_FOUND" => Err(PlatformError::MountFailed(format!(
+            "Volume {} not found",
+            drive_letter
+        ))),
         _ => {
             let error = String::from_utf8_lossy(&output.stderr);
-            Err(PlatformError::MountFailed(
-                if error.is_empty() {
-                    format!("Failed to unmount disk image: {}", result)
-                } else {
-                    error.to_string()
-                }
-            ))
+            Err(PlatformError::MountFailed(if error.is_empty() {
+                format!("Failed to unmount disk image: {}", result)
+            } else {
+                error.to_string()
+            }))
         }
     }
 }
-
 
 #[cfg(target_os = "windows")]
 pub fn is_windows_disk_image(path: &Path) -> bool {
@@ -930,11 +840,10 @@ pub fn is_windows_disk_image(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-
 #[cfg(target_os = "windows")]
 pub fn is_windows_image_mounted(image_path: &Path) -> bool {
     let path_str = image_path.to_string_lossy();
-    
+
     let script = format!(
         "$image = Get-DiskImage -ImagePath '{}' -ErrorAction SilentlyContinue; \
          if ($image -and $image.Attached) {{ 'true' }} else {{ 'false' }}",
@@ -950,7 +859,6 @@ pub fn is_windows_image_mounted(image_path: &Path) -> bool {
         Err(_) => false,
     }
 }
-
 
 #[cfg(target_os = "macos")]
 pub struct MacOSAdapter {
@@ -969,11 +877,9 @@ impl MacOSAdapter {
         }
     }
 
-
     pub fn is_disk_image(&self, path: &Path) -> bool {
         super::device_monitor_macos::is_disk_image(&path.to_path_buf())
     }
-
 
     pub fn get_mounted_disk_images(&self) -> Vec<PathBuf> {
         super::device_monitor_macos::get_mounted_disk_images()
@@ -995,22 +901,21 @@ impl PlatformAdapter for MacOSAdapter {
         let mut next_id = 1u64;
 
         for info in disk_infos {
-            let name = info.volume_name.clone()
+            let name = info
+                .volume_name
+                .clone()
                 .unwrap_or_else(|| "Unknown Volume".to_string());
-            
-            let path = info.volume_path.clone()
+
+            let path = info
+                .volume_path
+                .clone()
                 .unwrap_or_else(|| PathBuf::from("/"));
 
             let device_type = info.device_type();
             let is_removable = info.is_removable || info.is_ejectable;
 
-            let mut device = Device::new(
-                DeviceId::new(next_id),
-                name,
-                path.clone(),
-                device_type,
-            )
-            .with_removable(is_removable);
+            let mut device = Device::new(DeviceId::new(next_id), name, path.clone(), device_type)
+                .with_removable(is_removable);
             next_id += 1;
 
             if let Ok((total, free)) = super::device_monitor::get_disk_space(&path) {
@@ -1034,9 +939,10 @@ impl PlatformAdapter for MacOSAdapter {
             return Ok(());
         }
 
-        self.disk_monitor.start_monitoring(sender)
+        self.disk_monitor
+            .start_monitoring(sender)
             .map_err(|e| PlatformError::PlatformNotSupported(e))?;
-        
+
         self.is_monitoring.store(true, Ordering::SeqCst);
         Ok(())
     }
@@ -1049,10 +955,13 @@ impl PlatformAdapter for MacOSAdapter {
 
     fn eject_device(&self, device_id: DeviceId) -> PlatformResult<()> {
         let path = {
-            let cache = self.devices_cache.lock()
+            let cache = self
+                .devices_cache
+                .lock()
                 .map_err(|e| PlatformError::PlatformNotSupported(format!("Lock error: {}", e)))?;
-            
-            cache.iter()
+
+            cache
+                .iter()
                 .find(|d| d.id == device_id)
                 .map(|d| d.path.clone())
                 .ok_or(PlatformError::DeviceNotFound(device_id))?
@@ -1073,10 +982,13 @@ impl PlatformAdapter for MacOSAdapter {
 
     fn format_device(&self, device_id: DeviceId, options: FormatOptions) -> PlatformResult<()> {
         let path = {
-            let cache = self.devices_cache.lock()
+            let cache = self
+                .devices_cache
+                .lock()
                 .map_err(|e| PlatformError::PlatformNotSupported(format!("Lock error: {}", e)))?;
-            
-            cache.iter()
+
+            cache
+                .iter()
                 .find(|d| d.id == device_id)
                 .map(|d| d.path.clone())
                 .ok_or(PlatformError::DeviceNotFound(device_id))?
@@ -1087,9 +999,12 @@ impl PlatformAdapter for MacOSAdapter {
             FileSystemType::HfsPlus => "HFS+",
             FileSystemType::Fat32 => "FAT32",
             FileSystemType::ExFat => "ExFAT",
-            _ => return Err(PlatformError::FormatFailed(
-                format!("Filesystem {:?} not supported on macOS", options.filesystem)
-            )),
+            _ => {
+                return Err(PlatformError::FormatFailed(format!(
+                    "Filesystem {:?} not supported on macOS",
+                    options.filesystem
+                )))
+            }
         };
 
         let label = if options.label.is_empty() {
@@ -1127,7 +1042,7 @@ impl PlatformAdapter for MacOSAdapter {
         }
 
         let output_str = String::from_utf8_lossy(&output.stdout);
-        
+
         for line in output_str.lines() {
             let line = line.trim();
             if line.starts_with("/Volumes/") {
@@ -1135,16 +1050,19 @@ impl PlatformAdapter for MacOSAdapter {
             }
         }
 
-        let image_name = path.file_stem()
+        let image_name = path
+            .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("disk image");
-        
+
         let mount_point = PathBuf::from("/Volumes").join(image_name);
         if mount_point.exists() {
             return Ok(mount_point);
         }
 
-        Err(PlatformError::MountFailed("Could not determine mount point".to_string()))
+        Err(PlatformError::MountFailed(
+            "Could not determine mount point".to_string(),
+        ))
     }
 
     fn unmount_image(&self, mount_point: &Path) -> PlatformResult<()> {
@@ -1162,9 +1080,7 @@ impl PlatformAdapter for MacOSAdapter {
     }
 
     fn get_context_menu_items(&self, paths: &[PathBuf]) -> Vec<ContextMenuItem> {
-        let mut items = vec![
-            ContextMenuItem::new("quick_look", "Quick Look").with_icon("eye"),
-        ];
+        let mut items = vec![ContextMenuItem::new("quick_look", "Quick Look").with_icon("eye")];
 
         items.push(ContextMenuItem::new("airdrop", "Share via AirDrop").with_icon("share"));
 
@@ -1172,8 +1088,15 @@ impl PlatformAdapter for MacOSAdapter {
             let path = &paths[0];
             if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
                 let ext_lower = ext.to_lowercase();
-                if ext_lower == "dmg" || ext_lower == "iso" || ext_lower == "img" || ext_lower == "sparseimage" {
-                    items.insert(0, ContextMenuItem::new("mount_image", "Mount").with_icon("disc"));
+                if ext_lower == "dmg"
+                    || ext_lower == "iso"
+                    || ext_lower == "img"
+                    || ext_lower == "sparseimage"
+                {
+                    items.insert(
+                        0,
+                        ContextMenuItem::new("mount_image", "Mount").with_icon("disc"),
+                    );
                 }
             }
         }
@@ -1183,10 +1106,15 @@ impl PlatformAdapter for MacOSAdapter {
             if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
                 match ext.to_lowercase().as_str() {
                     "pdf" => {
-                        items.push(ContextMenuItem::new("create_pdf", "Create PDF").with_icon("file"));
+                        items.push(
+                            ContextMenuItem::new("create_pdf", "Create PDF").with_icon("file"),
+                        );
                     }
                     "jpg" | "jpeg" | "png" | "heic" => {
-                        items.push(ContextMenuItem::new("rotate_image", "Rotate Image").with_icon("rotate"));
+                        items.push(
+                            ContextMenuItem::new("rotate_image", "Rotate Image")
+                                .with_icon("rotate"),
+                        );
                         items.push(ContextMenuItem::new("markup", "Markup").with_icon("pen"));
                     }
                     _ => {}
@@ -1206,13 +1134,16 @@ impl PlatformAdapter for MacOSAdapter {
             }
             PlatformAction::Unmount(path) => self.unmount_image(&path),
             PlatformAction::ShareAirDrop(paths) => {
-                let paths_str: Vec<String> = paths.iter()
+                let paths_str: Vec<String> = paths
+                    .iter()
                     .filter_map(|p| p.to_str())
                     .map(|s| format!("POSIX file \"{}\"", s))
                     .collect();
-                
+
                 if paths_str.is_empty() {
-                    return Err(PlatformError::PlatformNotSupported("No valid paths".to_string()));
+                    return Err(PlatformError::PlatformNotSupported(
+                        "No valid paths".to_string(),
+                    ));
                 }
 
                 let script = format!(
@@ -1229,7 +1160,8 @@ impl PlatformAdapter for MacOSAdapter {
                 Ok(())
             }
             PlatformAction::QuickAction(action_name, paths) => {
-                let paths_str: String = paths.iter()
+                let paths_str: String = paths
+                    .iter()
                     .filter_map(|p| p.to_str())
                     .collect::<Vec<_>>()
                     .join(" ");
@@ -1240,9 +1172,10 @@ impl PlatformAdapter for MacOSAdapter {
 
                 Ok(())
             }
-            _ => Err(PlatformError::PlatformNotSupported(
-                format!("Action {:?} not supported on macOS", action)
-            )),
+            _ => Err(PlatformError::PlatformNotSupported(format!(
+                "Action {:?} not supported on macOS",
+                action
+            ))),
         }
     }
 
@@ -1259,7 +1192,6 @@ impl PlatformAdapter for MacOSAdapter {
         self.is_monitoring.load(Ordering::SeqCst)
     }
 }
-
 
 #[cfg(target_os = "linux")]
 pub struct LinuxAdapter {
@@ -1280,22 +1212,24 @@ impl LinuxAdapter {
         }
     }
 
-
-    pub fn get_device_info(&self, device_node: &str) -> Option<super::device_monitor_linux::UdevDeviceInfo> {
+    pub fn get_device_info(
+        &self,
+        device_node: &str,
+    ) -> Option<super::device_monitor_linux::UdevDeviceInfo> {
         let enumerator = super::device_monitor_linux::UdevDeviceEnumerator::new();
         enumerator.get_device_info(device_node)
     }
 
-
-    pub fn get_udisks2_properties(&self, block_device: &str) -> Option<super::device_monitor_linux::UDisks2DeviceProperties> {
+    pub fn get_udisks2_properties(
+        &self,
+        block_device: &str,
+    ) -> Option<super::device_monitor_linux::UDisks2DeviceProperties> {
         self.udisks2_client.get_device_properties(block_device)
     }
-
 
     pub fn mount_device(&self, block_device: &str) -> Result<PathBuf, String> {
         self.udisks2_client.mount(block_device)
     }
-
 
     pub fn unmount_device(&self, block_device: &str) -> Result<(), String> {
         self.udisks2_client.unmount(block_device)
@@ -1314,7 +1248,7 @@ impl PlatformAdapter for LinuxAdapter {
     fn enumerate_devices(&self) -> Vec<Device> {
         let monitor = super::device_monitor_linux::LinuxDeviceMonitor::new();
         let block_devices = monitor.enumerate_devices();
-        
+
         let mut devices = Vec::new();
         let mut next_id = 1u64;
 
@@ -1371,9 +1305,10 @@ impl PlatformAdapter for LinuxAdapter {
             return Ok(());
         }
 
-        self.udev_monitor.start(sender)
+        self.udev_monitor
+            .start(sender)
             .map_err(|e| PlatformError::PlatformNotSupported(e))?;
-        
+
         self.is_monitoring.store(true, Ordering::SeqCst);
         Ok(())
     }
@@ -1386,34 +1321,43 @@ impl PlatformAdapter for LinuxAdapter {
 
     fn eject_device(&self, device_id: DeviceId) -> PlatformResult<()> {
         let path = {
-            let cache = self.devices_cache.lock()
+            let cache = self
+                .devices_cache
+                .lock()
                 .map_err(|e| PlatformError::PlatformNotSupported(format!("Lock error: {}", e)))?;
-            
-            let device = cache.iter()
+
+            let device = cache
+                .iter()
                 .find(|d| d.id == device_id)
                 .ok_or(PlatformError::DeviceNotFound(device_id))?;
-            
+
             if !device.is_removable {
-                return Err(PlatformError::EjectFailed("Device is not removable".to_string()));
+                return Err(PlatformError::EjectFailed(
+                    "Device is not removable".to_string(),
+                ));
             }
-            
+
             device.path.clone()
         };
 
-        self.udisks2_client.unmount(path.to_str().unwrap_or(""))
+        self.udisks2_client
+            .unmount(path.to_str().unwrap_or(""))
             .map_err(|e| PlatformError::EjectFailed(e))?;
-        
+
         let _ = self.udisks2_client.power_off(path.to_str().unwrap_or(""));
-        
+
         Ok(())
     }
 
     fn format_device(&self, device_id: DeviceId, options: FormatOptions) -> PlatformResult<()> {
         let path = {
-            let cache = self.devices_cache.lock()
+            let cache = self
+                .devices_cache
+                .lock()
                 .map_err(|e| PlatformError::PlatformNotSupported(format!("Lock error: {}", e)))?;
-            
-            cache.iter()
+
+            cache
+                .iter()
                 .find(|d| d.id == device_id)
                 .map(|d| d.path.clone())
                 .ok_or(PlatformError::DeviceNotFound(device_id))?
@@ -1427,17 +1371,19 @@ impl PlatformAdapter for LinuxAdapter {
             FileSystemType::Xfs => ("mkfs.xfs", vec!["-L", &options.label, "-f"]),
             FileSystemType::Fat32 => ("mkfs.vfat", vec!["-n", &options.label, "-F", "32"]),
             FileSystemType::ExFat => ("mkfs.exfat", vec!["-n", &options.label]),
-            _ => return Err(PlatformError::FormatFailed(
-                format!("Filesystem {:?} not supported on Linux", options.filesystem)
-            )),
+            _ => {
+                return Err(PlatformError::FormatFailed(format!(
+                    "Filesystem {:?} not supported on Linux",
+                    options.filesystem
+                )))
+            }
         };
 
         let mut cmd = std::process::Command::new(mkfs_cmd);
         cmd.args(&mkfs_args);
         cmd.arg(path.to_str().unwrap_or(""));
 
-        let output = cmd.output()
-            .map_err(|e| PlatformError::Io(e))?;
+        let output = cmd.output().map_err(|e| PlatformError::Io(e))?;
 
         if output.status.success() {
             Ok(())
@@ -1460,15 +1406,17 @@ impl PlatformAdapter for LinuxAdapter {
     }
 
     fn get_context_menu_items(&self, paths: &[PathBuf]) -> Vec<ContextMenuItem> {
-        let mut items = vec![
-            ContextMenuItem::new("open_terminal", "Open Terminal Here").with_icon("terminal"),
-        ];
+        let mut items =
+            vec![ContextMenuItem::new("open_terminal", "Open Terminal Here").with_icon("terminal")];
 
         if paths.len() == 1 {
             if let Some(ext) = paths[0].extension().and_then(|e| e.to_str()) {
                 let ext_lower = ext.to_lowercase();
                 if ext_lower == "iso" || ext_lower == "img" {
-                    items.insert(0, ContextMenuItem::new("mount_image", "Mount").with_icon("disc"));
+                    items.insert(
+                        0,
+                        ContextMenuItem::new("mount_image", "Mount").with_icon("disc"),
+                    );
                 }
             }
         }
@@ -1481,7 +1429,9 @@ impl PlatformAdapter for LinuxAdapter {
             use std::os::unix::fs::PermissionsExt;
             if let Ok(meta) = std::fs::metadata(&paths[0]) {
                 if meta.permissions().mode() & 0o111 != 0 {
-                    items.push(ContextMenuItem::new("run_as_root", "Run as Root").with_icon("shield"));
+                    items.push(
+                        ContextMenuItem::new("run_as_root", "Run as Root").with_icon("shield"),
+                    );
                 }
             }
         }
@@ -1500,19 +1450,21 @@ impl PlatformAdapter for LinuxAdapter {
             PlatformAction::Unmount(path) => self.unmount_image(&path),
             PlatformAction::OpenTerminal(path) => {
                 let terminals = ["gnome-terminal", "konsole", "xfce4-terminal", "xterm"];
-                
+
                 for terminal in terminals {
                     let result = std::process::Command::new(terminal)
                         .arg("--working-directory")
                         .arg(&path)
                         .spawn();
-                    
+
                     if result.is_ok() {
                         return Ok(());
                     }
                 }
-                
-                Err(PlatformError::PlatformNotSupported("No terminal emulator found".to_string()))
+
+                Err(PlatformError::PlatformNotSupported(
+                    "No terminal emulator found".to_string(),
+                ))
             }
             PlatformAction::Custom(cmd, args) => {
                 let output = std::process::Command::new(&cmd)
@@ -1527,9 +1479,10 @@ impl PlatformAdapter for LinuxAdapter {
                     Err(PlatformError::PlatformNotSupported(error.to_string()))
                 }
             }
-            _ => Err(PlatformError::PlatformNotSupported(
-                format!("Action {:?} not supported on Linux", action)
-            )),
+            _ => Err(PlatformError::PlatformNotSupported(format!(
+                "Action {:?} not supported on Linux",
+                action
+            ))),
         }
     }
 
@@ -1548,26 +1501,26 @@ impl PlatformAdapter for LinuxAdapter {
     }
 }
 
-
 #[cfg(target_os = "linux")]
 fn mount_linux_disk_image(path: &Path) -> PlatformResult<PathBuf> {
-    let image_name = path.file_stem()
+    let image_name = path
+        .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("disk_image");
-    
+
     let base_mount_dir = if PathBuf::from("/run/media").exists() {
         PathBuf::from("/run/media")
     } else {
         PathBuf::from("/tmp")
     };
-    
+
     let mount_point = base_mount_dir.join(format!("nexus_mount_{}", image_name));
-    
+
     std::fs::create_dir_all(&mount_point)
         .map_err(|e| PlatformError::MountFailed(format!("Failed to create mount point: {}", e)))?;
 
     let mount_result = try_mount_with_privilege(path, &mount_point);
-    
+
     match mount_result {
         Ok(()) => Ok(mount_point),
         Err(e) => {
@@ -1577,12 +1530,11 @@ fn mount_linux_disk_image(path: &Path) -> PlatformResult<PathBuf> {
     }
 }
 
-
 #[cfg(target_os = "linux")]
 fn try_mount_with_privilege(image_path: &Path, mount_point: &Path) -> PlatformResult<()> {
     let image_str = image_path.to_str().unwrap_or("");
     let mount_str = mount_point.to_str().unwrap_or("");
-    
+
     let output = std::process::Command::new("mount")
         .args(["-o", "loop,ro", image_str, mount_str])
         .output()
@@ -1623,7 +1575,7 @@ fn try_mount_with_privilege(image_path: &Path, mount_point: &Path) -> PlatformRe
                 let mount_output = std::process::Command::new("udisksctl")
                     .args(["mount", "-b", &loop_dev])
                     .output();
-                
+
                 if let Ok(mount_out) = mount_output {
                     if mount_out.status.success() {
                         let mount_stdout = String::from_utf8_lossy(&mount_out.stdout);
@@ -1639,10 +1591,9 @@ fn try_mount_with_privilege(image_path: &Path, mount_point: &Path) -> PlatformRe
     }
 
     Err(PlatformError::MountFailed(
-        "Failed to mount disk image. Try running with elevated privileges.".to_string()
+        "Failed to mount disk image. Try running with elevated privileges.".to_string(),
     ))
 }
-
 
 #[cfg(target_os = "linux")]
 fn parse_udisksctl_loop_device(output: &str) -> Option<String> {
@@ -1650,7 +1601,8 @@ fn parse_udisksctl_loop_device(output: &str) -> Option<String> {
         if line.contains("/dev/loop") {
             if let Some(start) = line.find("/dev/loop") {
                 let rest = &line[start..];
-                let end = rest.find(|c: char| c == '.' || c == ' ' || c == '\n')
+                let end = rest
+                    .find(|c: char| c == '.' || c == ' ' || c == '\n')
                     .unwrap_or(rest.len());
                 return Some(rest[..end].to_string());
             }
@@ -1658,7 +1610,6 @@ fn parse_udisksctl_loop_device(output: &str) -> Option<String> {
     }
     None
 }
-
 
 #[cfg(target_os = "linux")]
 fn parse_udisksctl_mount_point(output: &str) -> Option<PathBuf> {
@@ -1673,17 +1624,16 @@ fn parse_udisksctl_mount_point(output: &str) -> Option<PathBuf> {
     None
 }
 
-
 #[cfg(target_os = "linux")]
 fn unmount_linux_disk_image(mount_point: &Path) -> PlatformResult<()> {
     let mount_str = mount_point.to_str().unwrap_or("");
-    
+
     let actual_mount = if mount_point.is_symlink() {
         std::fs::read_link(mount_point).ok()
     } else {
         None
     };
-    
+
     let output = std::process::Command::new("umount")
         .arg(mount_str)
         .output()
@@ -1738,16 +1688,13 @@ fn unmount_linux_disk_image(mount_point: &Path) -> PlatformResult<()> {
         .map(|o| o.stderr)
         .unwrap_or_default();
     let error = String::from_utf8_lossy(&stderr);
-    
-    Err(PlatformError::MountFailed(
-        if error.is_empty() {
-            "Failed to unmount disk image".to_string()
-        } else {
-            error.to_string()
-        }
-    ))
-}
 
+    Err(PlatformError::MountFailed(if error.is_empty() {
+        "Failed to unmount disk image".to_string()
+    } else {
+        error.to_string()
+    }))
+}
 
 #[cfg(target_os = "linux")]
 pub fn is_linux_disk_image(path: &Path) -> bool {
@@ -1763,10 +1710,27 @@ pub fn is_linux_disk_image(path: &Path) -> bool {
 #[cfg(target_os = "linux")]
 fn should_skip_linux_mount(device: &str, mount_point: &str, fs_type: &str) -> bool {
     let virtual_fs = [
-        "proc", "sysfs", "devtmpfs", "devpts", "tmpfs", "securityfs",
-        "cgroup", "cgroup2", "pstore", "debugfs", "hugetlbfs", "mqueue",
-        "fusectl", "configfs", "binfmt_misc", "autofs", "efivarfs",
-        "tracefs", "bpf", "overlay", "squashfs",
+        "proc",
+        "sysfs",
+        "devtmpfs",
+        "devpts",
+        "tmpfs",
+        "securityfs",
+        "cgroup",
+        "cgroup2",
+        "pstore",
+        "debugfs",
+        "hugetlbfs",
+        "mqueue",
+        "fusectl",
+        "configfs",
+        "binfmt_misc",
+        "autofs",
+        "efivarfs",
+        "tracefs",
+        "bpf",
+        "overlay",
+        "squashfs",
     ];
 
     if virtual_fs.contains(&fs_type) {
@@ -1781,7 +1745,11 @@ fn should_skip_linux_mount(device: &str, mount_point: &str, fs_type: &str) -> bo
 }
 
 #[cfg(target_os = "linux")]
-fn detect_linux_device_type(device: &str, fs_type: &str, mount_point: &str) -> super::device_monitor::DeviceType {
+fn detect_linux_device_type(
+    device: &str,
+    fs_type: &str,
+    mount_point: &str,
+) -> super::device_monitor::DeviceType {
     if ["nfs", "nfs4", "cifs", "smbfs", "sshfs", "fuse.sshfs"].contains(&fs_type) {
         return super::device_monitor::DeviceType::NetworkDrive;
     }
@@ -1838,18 +1806,15 @@ fn is_linux_removable(device: &str) -> bool {
     false
 }
 
-
 #[cfg(target_os = "windows")]
 pub fn get_platform_adapter() -> Box<dyn PlatformAdapter> {
     Box::new(WindowsAdapter::new())
 }
 
-
 #[cfg(target_os = "macos")]
 pub fn get_platform_adapter() -> Box<dyn PlatformAdapter> {
     Box::new(MacOSAdapter::new())
 }
-
 
 #[cfg(target_os = "linux")]
 pub fn get_platform_adapter() -> Box<dyn PlatformAdapter> {
@@ -1885,7 +1850,11 @@ mod tests {
 
         for fs in filesystems {
             let info = fs.compatibility_info();
-            assert!(!info.is_empty(), "Compatibility info for {:?} should not be empty", fs);
+            assert!(
+                !info.is_empty(),
+                "Compatibility info for {:?} should not be empty",
+                fs
+            );
         }
     }
 
@@ -1921,13 +1890,15 @@ mod tests {
     fn test_platform_adapter_enumerate_devices() {
         let adapter = get_platform_adapter();
         let devices = adapter.enumerate_devices();
-        
+
         assert!(!devices.is_empty(), "Should detect at least one device");
-        
+
         for device in &devices {
             assert!(!device.name.is_empty(), "Device name should not be empty");
-            assert!(device.path.exists() || device.path.to_string_lossy().starts_with("\\\\"), 
-                "Device path should exist or be a UNC path");
+            assert!(
+                device.path.exists() || device.path.to_string_lossy().starts_with("\\\\"),
+                "Device path should exist or be a UNC path"
+            );
         }
     }
 
@@ -1935,12 +1906,18 @@ mod tests {
     fn test_platform_adapter_available_filesystems() {
         let adapter = get_platform_adapter();
         let filesystems = adapter.available_filesystems();
-        
-        assert!(!filesystems.is_empty(), "Should have at least one available filesystem");
-        
+
+        assert!(
+            !filesystems.is_empty(),
+            "Should have at least one available filesystem"
+        );
+
         for fs in &filesystems {
-            assert!(fs.is_available_on_current_platform(), 
-                "Filesystem {:?} should be available on current platform", fs);
+            assert!(
+                fs.is_available_on_current_platform(),
+                "Filesystem {:?} should be available on current platform",
+                fs
+            );
         }
     }
 }
@@ -1994,40 +1971,40 @@ mod property_tests {
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
-        
+
         #[test]
         fn prop_device_detection_completeness(device in arb_device_metadata()) {
-            
-            prop_assert!(!device.name.is_empty(), 
+
+            prop_assert!(!device.name.is_empty(),
                 "Device name must not be empty");
-            
-            prop_assert!(!device.path.as_os_str().is_empty(), 
+
+            prop_assert!(!device.path.as_os_str().is_empty(),
                 "Device path must not be empty");
-            
+
             let is_virtual = matches!(
                 device.device_type,
-                super::super::device_monitor::DeviceType::WslDistribution 
+                super::super::device_monitor::DeviceType::WslDistribution
                     | super::super::device_monitor::DeviceType::CloudStorage
             );
-            
+
             if !is_virtual {
-                prop_assert!(device.total_space > 0, 
+                prop_assert!(device.total_space > 0,
                     "Storage device total_space must be non-zero");
             }
-            
+
             prop_assert!(device.free_space <= device.total_space,
-                "Free space ({}) must not exceed total space ({})", 
+                "Free space ({}) must not exceed total space ({})",
                 device.free_space, device.total_space);
         }
     }
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
-        
+
         #[test]
         fn prop_device_event_contains_valid_metadata(device in arb_device_metadata()) {
             let event = DeviceEvent::Connected(device.clone());
-            
+
             if let DeviceEvent::Connected(connected_device) = event {
                 prop_assert_eq!(connected_device.id, device.id);
                 prop_assert_eq!(&connected_device.name, &device.name);
@@ -2041,48 +2018,48 @@ mod property_tests {
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
-        
+
         #[test]
         fn prop_device_disconnection_consistency(devices in prop::collection::vec(arb_device_metadata(), 1..10)) {
             use super::super::device_monitor::DeviceMonitor;
-            
+
             let mut monitor = DeviceMonitor::new();
             let receiver = monitor.subscribe().expect("Should be able to subscribe");
-            
+
             let mut added_ids = Vec::new();
             for device in &devices {
                 let id = monitor.add_device(device.clone());
                 added_ids.push(id);
             }
-            
+
             while receiver.try_recv().is_ok() {}
-            
+
             for id in &added_ids {
                 let removed = monitor.remove_device(*id);
-                
-                prop_assert!(removed.is_some(), 
+
+                prop_assert!(removed.is_some(),
                     "remove_device should return the removed device for id {:?}", id);
-                
+
                 prop_assert!(monitor.get_device(*id).is_none(),
                     "Device {:?} should not appear in devices() after removal", id);
             }
-            
+
             let mut disconnect_events = Vec::new();
             while let Ok(event) = receiver.try_recv() {
                 if let DeviceEvent::Disconnected(id) = event {
                     disconnect_events.push(id);
                 }
             }
-            
+
             prop_assert_eq!(disconnect_events.len(), added_ids.len(),
-                "Should receive {} disconnect events, got {}", 
+                "Should receive {} disconnect events, got {}",
                 added_ids.len(), disconnect_events.len());
-            
+
             for id in &added_ids {
                 prop_assert!(disconnect_events.contains(id),
                     "Should have received Disconnected event for device {:?}", id);
             }
-            
+
             prop_assert!(monitor.devices().is_empty(),
                 "devices() should be empty after removing all devices");
         }
@@ -2090,11 +2067,11 @@ mod property_tests {
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
-        
+
         #[test]
         fn prop_disconnection_event_contains_correct_id(device in arb_device_metadata()) {
             let event = DeviceEvent::Disconnected(device.id);
-            
+
             if let DeviceEvent::Disconnected(disconnected_id) = event {
                 prop_assert_eq!(disconnected_id, device.id,
                     "Disconnected event should contain the correct device ID");
@@ -2136,56 +2113,56 @@ mod property_tests {
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
-        
+
         #[test]
         fn prop_eject_operation_state_consistency(devices in prop::collection::vec(arb_removable_device(), 1..5)) {
             use super::super::device_monitor::DeviceMonitor;
-            
-            
+
+
             let mut monitor = DeviceMonitor::new();
             let receiver = monitor.subscribe().expect("Should be able to subscribe");
-            
+
             let mut added_ids = Vec::new();
             for device in &devices {
                 let id = monitor.add_device(device.clone());
                 added_ids.push(id);
             }
-            
+
             while receiver.try_recv().is_ok() {}
-            
+
             for id in &added_ids {
                 let device_before = monitor.get_device(*id);
-                prop_assert!(device_before.is_some(), 
+                prop_assert!(device_before.is_some(),
                     "Device {:?} should exist before eject", id);
-                
+
                 if let Some(dev) = device_before {
                     prop_assert!(dev.is_removable,
                         "Device {:?} should be removable for eject", id);
                 }
-                
+
                 let removed = monitor.remove_device(*id);
                 prop_assert!(removed.is_some(),
                     "Eject should successfully remove device {:?}", id);
-                
+
                 prop_assert!(monitor.get_device(*id).is_none(),
                     "Device {:?} should not appear in devices() after eject", id);
-                
+
                 let device_ids: Vec<_> = monitor.devices().iter().map(|d| d.id).collect();
                 prop_assert!(!device_ids.contains(id),
                     "Device {:?} should not be in devices list after eject", id);
             }
-            
+
             let mut disconnect_events = Vec::new();
             while let Ok(event) = receiver.try_recv() {
                 if let DeviceEvent::Disconnected(id) = event {
                     disconnect_events.push(id);
                 }
             }
-            
+
             prop_assert_eq!(disconnect_events.len(), added_ids.len(),
-                "Should receive {} disconnect events after eject, got {}", 
+                "Should receive {} disconnect events after eject, got {}",
                 added_ids.len(), disconnect_events.len());
-            
+
             for id in &added_ids {
                 prop_assert!(disconnect_events.contains(id),
                     "Should have received Disconnected event for ejected device {:?}", id);
@@ -2195,7 +2172,7 @@ mod property_tests {
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
-        
+
         #[test]
         fn prop_non_removable_device_eject_rejection(
             id in 1u64..1000,
@@ -2203,7 +2180,7 @@ mod property_tests {
             path in "/[a-zA-Z0-9/]{1,50}",
             total_space in 1u64..u64::MAX,
         ) {
-            
+
             let device = Device {
                 id: DeviceId::new(id),
                 name,
@@ -2217,10 +2194,10 @@ mod property_tests {
                 is_encrypted: false,
                 smart_status: None,
             };
-            
+
             prop_assert!(!device.is_removable,
                 "Internal drives should not be marked as removable");
-            
+
             prop_assert_eq!(device.device_type, super::super::device_monitor::DeviceType::InternalDrive,
                 "Device type should be InternalDrive");
         }
@@ -2242,25 +2219,25 @@ mod property_tests {
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
-        
+
         #[test]
         fn prop_platform_appropriate_filesystem_options(fs_type in arb_filesystem_type()) {
-            
+
             let adapter = get_platform_adapter();
             let available = adapter.available_filesystems();
-            
+
             for fs in &available {
                 prop_assert!(fs.is_available_on_current_platform(),
                     "Filesystem {:?} returned by available_filesystems() must be available on current platform",
                     fs);
             }
-            
+
             if fs_type.is_available_on_current_platform() && available.contains(&fs_type) {
                 prop_assert!(available.contains(&fs_type),
                     "Filesystem {:?} is available on platform but not in available_filesystems()",
                     fs_type);
             }
-            
+
             #[cfg(target_os = "windows")]
             {
                 prop_assert!(available.contains(&FileSystemType::Ntfs),
@@ -2269,7 +2246,7 @@ mod property_tests {
                     "Windows should support FAT32");
                 prop_assert!(available.contains(&FileSystemType::ExFat),
                     "Windows should support exFAT");
-                
+
                 prop_assert!(!available.contains(&FileSystemType::Apfs),
                     "Windows should not support APFS");
                 prop_assert!(!available.contains(&FileSystemType::HfsPlus),
@@ -2281,7 +2258,7 @@ mod property_tests {
                 prop_assert!(!available.contains(&FileSystemType::Xfs),
                     "Windows should not support XFS");
             }
-            
+
             #[cfg(target_os = "macos")]
             {
                 prop_assert!(available.contains(&FileSystemType::Apfs),
@@ -2292,7 +2269,7 @@ mod property_tests {
                     "macOS should support FAT32");
                 prop_assert!(available.contains(&FileSystemType::ExFat),
                     "macOS should support exFAT");
-                
+
                 prop_assert!(!available.contains(&FileSystemType::Ntfs),
                     "macOS should not support NTFS formatting");
                 prop_assert!(!available.contains(&FileSystemType::ReFS),
@@ -2304,7 +2281,7 @@ mod property_tests {
                 prop_assert!(!available.contains(&FileSystemType::Xfs),
                     "macOS should not support XFS");
             }
-            
+
             #[cfg(target_os = "linux")]
             {
                 prop_assert!(available.contains(&FileSystemType::Ext4),
@@ -2317,7 +2294,7 @@ mod property_tests {
                     "Linux should support FAT32");
                 prop_assert!(available.contains(&FileSystemType::ExFat),
                     "Linux should support exFAT");
-                
+
                 prop_assert!(!available.contains(&FileSystemType::Ntfs),
                     "Linux should not support NTFS formatting");
                 prop_assert!(!available.contains(&FileSystemType::ReFS),
@@ -2334,28 +2311,33 @@ mod property_tests {
     fn prop_available_filesystems_non_empty() {
         let adapter = get_platform_adapter();
         let available = adapter.available_filesystems();
-        
-        assert!(!available.is_empty(), 
-            "available_filesystems() should return at least one filesystem");
-        
-        assert!(available.contains(&FileSystemType::Fat32) || available.contains(&FileSystemType::ExFat),
-            "At least one cross-platform filesystem (FAT32 or exFAT) should be available");
+
+        assert!(
+            !available.is_empty(),
+            "available_filesystems() should return at least one filesystem"
+        );
+
+        assert!(
+            available.contains(&FileSystemType::Fat32)
+                || available.contains(&FileSystemType::ExFat),
+            "At least one cross-platform filesystem (FAT32 or exFAT) should be available"
+        );
     }
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
-        
+
         #[test]
         fn prop_filesystem_compatibility_info(fs_type in arb_filesystem_type()) {
-            
+
             let info = fs_type.compatibility_info();
-            
+
             prop_assert!(!info.is_empty(),
                 "Compatibility info for {:?} must not be empty", fs_type);
-            
+
             prop_assert!(info.len() >= 10,
                 "Compatibility info for {:?} should be descriptive (got: '{}')", fs_type, info);
-            
+
             match fs_type {
                 FileSystemType::Fat32 | FileSystemType::ExFat => {
                     prop_assert!(info.contains("Windows") || info.contains("windows"),
@@ -2401,45 +2383,35 @@ mod property_tests {
 
         for fs in all_filesystems {
             let info = fs.compatibility_info();
-            assert!(!info.is_empty(), 
-                "Filesystem {:?} must have non-empty compatibility info", fs);
-            assert!(info.len() >= 10,
-                "Filesystem {:?} compatibility info should be descriptive", fs);
+            assert!(
+                !info.is_empty(),
+                "Filesystem {:?} must have non-empty compatibility info",
+                fs
+            );
+            assert!(
+                info.len() >= 10,
+                "Filesystem {:?} compatibility info should be descriptive",
+                fs
+            );
         }
     }
 
     fn arb_disk_image_ext() -> impl Strategy<Value = &'static str> {
         #[cfg(target_os = "windows")]
         {
-            prop_oneof![
-                Just("iso"),
-                Just("img"),
-                Just("vhd"),
-                Just("vhdx"),
-            ]
+            prop_oneof![Just("iso"), Just("img"), Just("vhd"), Just("vhdx"),]
         }
         #[cfg(target_os = "macos")]
         {
-            prop_oneof![
-                Just("iso"),
-                Just("img"),
-                Just("dmg"),
-                Just("sparseimage"),
-            ]
+            prop_oneof![Just("iso"), Just("img"), Just("dmg"), Just("sparseimage"),]
         }
         #[cfg(target_os = "linux")]
         {
-            prop_oneof![
-                Just("iso"),
-                Just("img"),
-            ]
+            prop_oneof![Just("iso"), Just("img"),]
         }
         #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
         {
-            prop_oneof![
-                Just("iso"),
-                Just("img"),
-            ]
+            prop_oneof![Just("iso"), Just("img"),]
         }
     }
 
@@ -2477,12 +2449,12 @@ mod property_tests {
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
-        
+
         #[test]
         fn prop_disk_image_mount_accessibility(mount_point in arb_mount_point()) {
-            
+
             let path_str = mount_point.to_string_lossy();
-            
+
             #[cfg(target_os = "windows")]
             {
                 prop_assert!(path_str.len() >= 2,
@@ -2491,28 +2463,28 @@ mod property_tests {
                 prop_assert!(first_char.is_ascii_alphabetic(),
                     "Windows mount point should start with a drive letter");
             }
-            
+
             #[cfg(target_os = "macos")]
             {
                 prop_assert!(path_str.starts_with("/Volumes/"),
                     "macOS mount point should be under /Volumes/");
             }
-            
+
             #[cfg(target_os = "linux")]
             {
                 prop_assert!(
-                    path_str.starts_with("/tmp/") || 
-                    path_str.starts_with("/mnt/") || 
+                    path_str.starts_with("/tmp/") ||
+                    path_str.starts_with("/mnt/") ||
                     path_str.starts_with("/media/") ||
                     path_str.starts_with("/run/media/"),
                     "Linux mount point should be under /tmp/, /mnt/, /media/, or /run/media/"
                 );
             }
-            
+
             if mount_point.exists() {
                 prop_assert!(mount_point.is_dir() || mount_point.is_symlink(),
                     "Existing mount point should be a directory or symlink");
-                
+
                 if mount_point.is_dir() {
                     let read_result = std::fs::read_dir(&mount_point);
                     prop_assert!(read_result.is_ok(),
@@ -2524,31 +2496,31 @@ mod property_tests {
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(100))]
-        
+
         #[test]
         fn prop_disk_image_path_validation(image_path in arb_disk_image_path()) {
-            
+
             let ext = image_path.extension()
                 .and_then(|e| e.to_str())
                 .map(|e| e.to_lowercase())
                 .unwrap_or_default();
-            
+
             let is_universal = ext == "iso" || ext == "img";
-            
+
             #[cfg(target_os = "windows")]
             {
                 let is_windows_specific = ext == "vhd" || ext == "vhdx";
                 prop_assert!(is_universal || is_windows_specific,
                     "Windows disk image should have .iso, .img, .vhd, or .vhdx extension");
             }
-            
+
             #[cfg(target_os = "macos")]
             {
                 let is_macos_specific = ext == "dmg" || ext == "sparseimage";
                 prop_assert!(is_universal || is_macos_specific,
                     "macOS disk image should have .iso, .img, .dmg, or .sparseimage extension");
             }
-            
+
             #[cfg(target_os = "linux")]
             {
                 prop_assert!(is_universal,
@@ -2559,29 +2531,34 @@ mod property_tests {
 
     #[test]
     fn prop_mount_point_generation_uniqueness() {
-        
         let image_names = ["test1", "test2", "image_a", "image_b", "my_disk"];
         let mut mount_points = std::collections::HashSet::new();
-        
+
         for name in image_names {
             #[cfg(target_os = "windows")]
             {
                 let path = PathBuf::from(format!("{}:\\", 'D'));
                 assert!(path.to_string_lossy().ends_with(":\\"));
             }
-            
+
             #[cfg(target_os = "macos")]
             {
                 let mount_point = PathBuf::from(format!("/Volumes/{}", name));
-                assert!(mount_points.insert(mount_point.clone()),
-                    "Mount point {:?} should be unique", mount_point);
+                assert!(
+                    mount_points.insert(mount_point.clone()),
+                    "Mount point {:?} should be unique",
+                    mount_point
+                );
             }
-            
+
             #[cfg(target_os = "linux")]
             {
                 let mount_point = PathBuf::from(format!("/tmp/nexus_mount_{}", name));
-                assert!(mount_points.insert(mount_point.clone()),
-                    "Mount point {:?} should be unique", mount_point);
+                assert!(
+                    mount_points.insert(mount_point.clone()),
+                    "Mount point {:?} should be unique",
+                    mount_point
+                );
             }
         }
     }

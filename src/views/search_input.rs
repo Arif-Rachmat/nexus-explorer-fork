@@ -12,7 +12,6 @@ actions!(
     [ClearSearch, EscapeSearch, Backspace, Delete, SelectAll]
 );
 
-
 pub struct SearchInput {
     query: String,
     placeholder: String,
@@ -21,7 +20,6 @@ pub struct SearchInput {
     marked_range: Option<Range<usize>>,
     last_bounds: Option<Bounds<Pixels>>,
 }
-
 
 pub struct SearchInputView {
     search_input: SearchInput,
@@ -506,7 +504,6 @@ impl Render for SearchInputView {
             )
     }
 }
-
 
 struct SearchTextElement {
     input: Entity<SearchInputView>,

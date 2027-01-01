@@ -1,23 +1,22 @@
 /*
  * Linux Device Monitor
- * 
+ *
  * Provides device detection and monitoring for Linux systems using:
  * - udev for device enumeration and hotplug events
  * - udisks2 D-Bus interface for mount/unmount operations
  * - /proc/mounts parsing for mounted filesystem information
- * 
+ *
  * Requirements: 1.7, 2.8, 26.6, 28.2, 28.3
  */
 
 use super::device_monitor::{
-    get_disk_space, Device, DeviceEvent, DeviceId, DeviceType, HealthStatus, SmartAttribute,
-    SmartData, smart_attributes,
+    get_disk_space, smart_attributes, Device, DeviceEvent, DeviceId, DeviceType, HealthStatus,
+    SmartAttribute, SmartData,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-
 
 #[derive(Debug, Clone, Default)]
 pub struct LinuxBlockDevice {
@@ -84,12 +83,9 @@ impl LinuxBlockDevice {
             }
         }
 
-        self.device_node
-            .trim_start_matches("/dev/")
-            .to_uppercase()
+        self.device_node.trim_start_matches("/dev/").to_uppercase()
     }
 }
-
 
 #[derive(Debug, Clone, Default)]
 pub struct UdevDeviceInfo {
@@ -104,7 +100,6 @@ pub struct UdevDeviceInfo {
     pub is_removable: bool,
     pub size_bytes: u64,
 }
-
 
 pub struct UdevDeviceEnumerator {
     udev: Option<udev::Udev>,
@@ -123,13 +118,12 @@ impl UdevDeviceEnumerator {
         }
     }
 
-
     pub fn get_device_info(&self, device_node: &str) -> Option<UdevDeviceInfo> {
         let _udev = self.udev.as_ref()?;
-        
+
         let syspath = device_node_to_syspath(device_node)?;
         let device = udev::Device::from_syspath(std::path::Path::new(&syspath)).ok()?;
-        
+
         let is_removable = device
             .property_value("ID_BUS")
             .map(|v| v.to_string_lossy().eq_ignore_ascii_case("usb"))
@@ -171,7 +165,6 @@ impl UdevDeviceEnumerator {
     }
 }
 
-
 fn device_node_to_syspath(device_node: &str) -> Option<String> {
     let dev_name = device_node.trim_start_matches("/dev/");
     let syspath = format!("/sys/class/block/{}", dev_name);
@@ -200,7 +193,6 @@ pub struct MountEntry {
     pub options: String,
 }
 
-
 pub fn parse_proc_mounts() -> Vec<MountEntry> {
     let mut mounts = Vec::new();
 
@@ -221,18 +213,25 @@ pub fn parse_proc_mounts() -> Vec<MountEntry> {
     mounts
 }
 
-
 pub fn is_device_removable(device_node: &str) -> bool {
     read_sysfs_removable(device_node)
 }
 
-
-pub fn detect_device_type(device_node: &str, fs_type: &str, mount_point: &str, is_removable: bool) -> DeviceType {
+pub fn detect_device_type(
+    device_node: &str,
+    fs_type: &str,
+    mount_point: &str,
+    is_removable: bool,
+) -> DeviceType {
     if ["nfs", "nfs4", "cifs", "smbfs", "sshfs", "fuse.sshfs"].contains(&fs_type) {
         return DeviceType::NetworkDrive;
     }
 
-    if device_node.contains("sr") || device_node.contains("cdrom") || fs_type == "iso9660" || fs_type == "udf" {
+    if device_node.contains("sr")
+        || device_node.contains("cdrom")
+        || fs_type == "iso9660"
+        || fs_type == "udf"
+    {
         return DeviceType::OpticalDrive;
     }
 
@@ -246,7 +245,6 @@ pub fn detect_device_type(device_node: &str, fs_type: &str, mount_point: &str, i
 
     DeviceType::InternalDrive
 }
-
 
 pub fn get_device_name(mount_point: &PathBuf, device_node: &str, label: Option<&str>) -> String {
     if let Some(label) = label {
@@ -277,7 +275,6 @@ pub fn get_device_name(mount_point: &PathBuf, device_node: &str, label: Option<&
         .to_string()
 }
 
-
 pub struct LinuxDeviceMonitor {
     is_monitoring: Arc<AtomicBool>,
     stop_signal: Arc<AtomicBool>,
@@ -304,7 +301,6 @@ impl LinuxDeviceMonitor {
     pub fn is_monitoring(&self) -> bool {
         self.is_monitoring.load(Ordering::SeqCst)
     }
-
 
     pub fn enumerate_devices(&self) -> Vec<LinuxBlockDevice> {
         let mut devices = Vec::new();
@@ -361,15 +357,18 @@ impl LinuxDeviceMonitor {
 
         if devtype == "disk" && !mount_points.contains_key(&device_node) {
             let has_partitions = device_node.ends_with(|c: char| c.is_ascii_digit())
-                || std::fs::read_dir(format!("/sys/block/{}", device_node.trim_start_matches("/dev/")))
-                    .map(|entries| {
-                        entries.filter_map(|e| e.ok()).any(|e| {
-                            e.file_name()
-                                .to_string_lossy()
-                                .starts_with(device_node.trim_start_matches("/dev/"))
-                        })
+                || std::fs::read_dir(format!(
+                    "/sys/block/{}",
+                    device_node.trim_start_matches("/dev/")
+                ))
+                .map(|entries| {
+                    entries.filter_map(|e| e.ok()).any(|e| {
+                        e.file_name()
+                            .to_string_lossy()
+                            .starts_with(device_node.trim_start_matches("/dev/"))
                     })
-                    .unwrap_or(false);
+                })
+                .unwrap_or(false);
 
             if has_partitions {
                 return None;
@@ -485,7 +484,6 @@ impl LinuxDeviceMonitor {
     }
 }
 
-
 #[cfg(target_os = "linux")]
 pub struct UdevMonitor {
     is_running: Arc<AtomicBool>,
@@ -501,7 +499,6 @@ impl UdevMonitor {
         }
     }
 
-
     pub fn start(&self, sender: flume::Sender<DeviceEvent>) -> Result<(), String> {
         if self.is_running.load(Ordering::SeqCst) {
             return Ok(());
@@ -509,38 +506,39 @@ impl UdevMonitor {
 
         let is_running = self.is_running.clone();
         let stop_signal = self.stop_signal.clone();
-        
+
         stop_signal.store(false, Ordering::SeqCst);
 
         std::thread::spawn(move || {
             is_running.store(true, Ordering::SeqCst);
-            
+
             let result = Self::monitor_loop(sender, stop_signal.clone());
-            
+
             if let Err(e) = result {
                 eprintln!("Udev monitor error: {}", e);
             }
-            
+
             is_running.store(false, Ordering::SeqCst);
         });
 
         Ok(())
     }
 
-
     pub fn stop(&self) {
         self.stop_signal.store(true, Ordering::SeqCst);
     }
-
 
     pub fn is_running(&self) -> bool {
         self.is_running.load(Ordering::SeqCst)
     }
 
+    fn monitor_loop(
+        sender: flume::Sender<DeviceEvent>,
+        stop_signal: Arc<AtomicBool>,
+    ) -> Result<(), String> {
+        let _context =
+            udev::Udev::new().map_err(|e| format!("Failed to create udev context: {}", e))?;
 
-    fn monitor_loop(sender: flume::Sender<DeviceEvent>, stop_signal: Arc<AtomicBool>) -> Result<(), String> {
-        let _context = udev::Udev::new().map_err(|e| format!("Failed to create udev context: {}", e))?;
-        
         let monitor = udev::MonitorBuilder::new()
             .map_err(|e| format!("Failed to create udev monitor: {}", e))?
             .match_subsystem("block")
@@ -564,23 +562,27 @@ impl UdevMonitor {
                 revents: 0,
             }];
 
-            let poll_result = unsafe {
-                libc::poll(poll_fds.as_mut_ptr(), 1, 500)
-            };
+            let poll_result = unsafe { libc::poll(poll_fds.as_mut_ptr(), 1, 500) };
 
             if poll_result <= 0 {
                 continue;
             }
 
             while let Some(event) = monitor.iter().next() {
-                let action = event.action().map(|a| a.to_string_lossy().to_string()).unwrap_or_default();
-                
+                let action = event
+                    .action()
+                    .map(|a| a.to_string_lossy().to_string())
+                    .unwrap_or_default();
+
                 let Some(device_node) = event.devnode() else {
                     continue;
                 };
                 let device_node_str = device_node.to_string_lossy().to_string();
 
-                let dev_type = event.devtype().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                let dev_type = event
+                    .devtype()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default();
                 if dev_type == "disk" {
                     continue;
                 }
@@ -695,17 +697,16 @@ impl Default for UdevMonitor {
     }
 }
 
-
 #[cfg(target_os = "linux")]
 fn find_mount_point_for_device_linux(device_node: &str) -> Option<PathBuf> {
     let mounts = parse_proc_mounts();
-    
+
     for mount in &mounts {
         if mount.device == device_node {
             return Some(mount.mount_point.clone());
         }
     }
-    
+
     for prefix in &["/dev/disk/by-uuid/", "/dev/disk/by-label/"] {
         if let Ok(entries) = std::fs::read_dir(prefix) {
             for entry in entries.flatten() {
@@ -715,7 +716,7 @@ fn find_mount_point_for_device_linux(device_node: &str) -> Option<PathBuf> {
                     } else {
                         PathBuf::from(prefix).join(&target)
                     };
-                    
+
                     if let Ok(canonical) = std::fs::canonicalize(&target_path) {
                         if canonical.to_string_lossy() == device_node {
                             let symlink_path = entry.path().to_string_lossy().to_string();
@@ -730,21 +731,19 @@ fn find_mount_point_for_device_linux(device_node: &str) -> Option<PathBuf> {
             }
         }
     }
-    
+
     None
 }
-
 
 #[cfg(target_os = "linux")]
 fn hash_string(s: &str) -> u64 {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
-    
+
     let mut hasher = DefaultHasher::new();
     s.hash(&mut hasher);
     hasher.finish()
 }
-
 
 impl LinuxDeviceMonitor {
     pub fn start_monitoring(&self, sender: flume::Sender<DeviceEvent>) -> Result<(), String> {
@@ -833,19 +832,22 @@ impl LinuxDeviceMonitor {
                     match action.as_deref() {
                         Some("add") => {
                             std::thread::sleep(std::time::Duration::from_millis(500));
-                            
+
                             let mount_points = parse_mount_points();
                             if let Some(mount_point) = mount_points.get(&device_node) {
                                 let device = create_device_from_udev_event(&event, mount_point);
-                                
+
                                 if let Ok(mut known) = known_devices.lock() {
-                                    known.insert(device_node.clone(), LinuxBlockDevice {
-                                        device_node: device_node.clone(),
-                                        mount_point: Some(mount_point.clone()),
-                                        ..Default::default()
-                                    });
+                                    known.insert(
+                                        device_node.clone(),
+                                        LinuxBlockDevice {
+                                            device_node: device_node.clone(),
+                                            mount_point: Some(mount_point.clone()),
+                                            ..Default::default()
+                                        },
+                                    );
                                 }
-                                
+
                                 let _ = sender.send(DeviceEvent::Connected(device));
                             }
                         }
@@ -901,15 +903,13 @@ fn create_device_from_udev_event(event: &udev::Event, mount_point: &PathBuf) -> 
         .property_value("ID_MODEL")
         .map(|v| v.to_string_lossy().to_string());
 
-    let name = label
-        .or(model)
-        .unwrap_or_else(|| {
-            mount_point
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("Unknown")
-                .to_string()
-        });
+    let name = label.or(model).unwrap_or_else(|| {
+        mount_point
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("Unknown")
+            .to_string()
+    });
 
     let is_usb = event
         .property_value("ID_BUS")
@@ -983,7 +983,6 @@ fn is_mount_point(path: &PathBuf) -> bool {
     false
 }
 
-
 pub struct UDisks2Client {
     runtime: Option<tokio::runtime::Runtime>,
 }
@@ -1004,12 +1003,8 @@ impl UDisks2Client {
         Self { runtime }
     }
 
-
     pub fn unmount(&self, device_path: &str) -> Result<(), String> {
-        let runtime = self
-            .runtime
-            .as_ref()
-            .ok_or("Tokio runtime not available")?;
+        let runtime = self.runtime.as_ref().ok_or("Tokio runtime not available")?;
 
         let device_path = device_path.to_string();
 
@@ -1040,12 +1035,8 @@ impl UDisks2Client {
         })
     }
 
-
     pub fn power_off(&self, device_path: &str) -> Result<(), String> {
-        let runtime = self
-            .runtime
-            .as_ref()
-            .ok_or("Tokio runtime not available")?;
+        let runtime = self.runtime.as_ref().ok_or("Tokio runtime not available")?;
 
         let device_path = device_path.to_string();
 
@@ -1079,12 +1070,8 @@ impl UDisks2Client {
         })
     }
 
-
     pub fn mount(&self, device_path: &str) -> Result<PathBuf, String> {
-        let runtime = self
-            .runtime
-            .as_ref()
-            .ok_or("Tokio runtime not available")?;
+        let runtime = self.runtime.as_ref().ok_or("Tokio runtime not available")?;
 
         let device_path = device_path.to_string();
 
@@ -1177,9 +1164,8 @@ impl super::device_monitor::DeviceMonitor {
                 let name = block_device.display_name();
                 let mount_point = mount_point.clone();
 
-                let mut device =
-                    Device::new(id, name, mount_point.clone(), device_type)
-                        .with_removable(block_device.is_removable);
+                let mut device = Device::new(id, name, mount_point.clone(), device_type)
+                    .with_removable(block_device.is_removable);
 
                 if let Ok((total, free)) = get_disk_space(&mount_point) {
                     device = device.with_space(total, free);
@@ -1280,7 +1266,6 @@ fn parse_udisksctl_mount_output(output: &str) -> Option<PathBuf> {
     }
     None
 }
-
 
 #[cfg(target_os = "linux")]
 fn parse_udisksctl_info_output(output: &str) -> Option<UDisks2DeviceProperties> {
@@ -1385,11 +1370,10 @@ fn parse_udisksctl_info_output(output: &str) -> Option<UDisks2DeviceProperties> 
     }
 }
 
-
 #[cfg(target_os = "linux")]
 fn get_parent_block_device(device: &str) -> String {
     let device = device.trim_start_matches("/dev/");
-    
+
     if device.starts_with("nvme") {
         // The namespace number belongs to the disk. Only p<digits> is a partition.
         let disk = device
@@ -1402,7 +1386,6 @@ fn get_parent_block_device(device: &str) -> String {
     let base = device.trim_end_matches(char::is_numeric);
     format!("/dev/{}", base)
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -1582,173 +1565,89 @@ mod tests {
         assert_eq!(get_parent_block_device("nvme0n1p1"), "/dev/nvme0n1");
     }
 
+    pub struct SmartDataReader;
 
-pub struct SmartDataReader;
-
-impl SmartDataReader {
-
-    pub fn get_smart_data(device_node: &str) -> Option<SmartData> {
-        Self::get_smart_data_smartctl(device_node)
-            .or_else(|| Self::get_smart_data_sysfs(device_node))
-    }
-
-
-    fn get_smart_data_smartctl(device_node: &str) -> Option<SmartData> {
-        use std::process::Command;
-
-        let parent_device = get_parent_block_device(device_node);
-
-        let output = Command::new("smartctl")
-            .args(["-a", "-j", &parent_device])
-            .output()
-            .ok()?;
-
-        if !output.status.success() && output.stdout.is_empty() {
-            return Self::get_smart_data_smartctl_text(&parent_device);
+    impl SmartDataReader {
+        pub fn get_smart_data(device_node: &str) -> Option<SmartData> {
+            Self::get_smart_data_smartctl(device_node)
+                .or_else(|| Self::get_smart_data_sysfs(device_node))
         }
 
-        let json_str = String::from_utf8_lossy(&output.stdout);
-        Self::parse_smartctl_json(&json_str)
-    }
+        fn get_smart_data_smartctl(device_node: &str) -> Option<SmartData> {
+            use std::process::Command;
 
+            let parent_device = get_parent_block_device(device_node);
 
-    fn parse_smartctl_json(json_str: &str) -> Option<SmartData> {
-        use serde_json::Value;
+            let output = Command::new("smartctl")
+                .args(["-a", "-j", &parent_device])
+                .output()
+                .ok()?;
 
-        let json: Value = serde_json::from_str(json_str).ok()?;
-
-        let mut data = SmartData::default();
-
-        if let Some(smart_status) = json.get("smart_status") {
-            if let Some(passed) = smart_status.get("passed").and_then(|v| v.as_bool()) {
-                data.health_status = if passed {
-                    HealthStatus::Good
-                } else {
-                    HealthStatus::Critical
-                };
+            if !output.status.success() && output.stdout.is_empty() {
+                return Self::get_smart_data_smartctl_text(&parent_device);
             }
+
+            let json_str = String::from_utf8_lossy(&output.stdout);
+            Self::parse_smartctl_json(&json_str)
         }
 
-        if let Some(temp) = json.get("temperature") {
-            if let Some(current) = temp.get("current").and_then(|v| v.as_u64()) {
-                data.temperature_celsius = Some(current.min(255) as u8);
-            }
-        }
+        fn parse_smartctl_json(json_str: &str) -> Option<SmartData> {
+            use serde_json::Value;
 
-        if let Some(power_on) = json.get("power_on_time") {
-            if let Some(hours) = power_on.get("hours").and_then(|v| v.as_u64()) {
-                data.power_on_hours = Some(hours);
-            }
-        }
+            let json: Value = serde_json::from_str(json_str).ok()?;
 
-        if let Some(ata_attrs) = json.get("ata_smart_attributes") {
-            if let Some(table) = ata_attrs.get("table").and_then(|v| v.as_array()) {
-                for attr in table {
-                    let id = attr.get("id").and_then(|v| v.as_u64()).unwrap_or(0) as u8;
-                    if id == 0 {
-                        continue;
-                    }
+            let mut data = SmartData::default();
 
-                    let name = attr
-                        .get("name")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or_else(|| SmartAttribute::get_standard_name(id))
-                        .to_string();
-
-                    let value = attr.get("value").and_then(|v| v.as_u64()).unwrap_or(0);
-                    let worst = attr.get("worst").and_then(|v| v.as_u64()).unwrap_or(0);
-                    let thresh = attr.get("thresh").and_then(|v| v.as_u64()).unwrap_or(0);
-
-                    let raw_value = attr
-                        .get("raw")
-                        .and_then(|v| v.get("value"))
-                        .and_then(|v| v.as_u64())
-                        .map(|v| v.to_string())
-                        .unwrap_or_default();
-
-                    let smart_attr = SmartAttribute::new(id, name, value, worst, thresh, raw_value.clone());
-                    data.attributes.push(smart_attr);
-
-                    match id {
-                        smart_attributes::REALLOCATED_SECTORS_COUNT => {
-                            data.reallocated_sectors = raw_value.parse().ok();
-                        }
-                        smart_attributes::CURRENT_PENDING_SECTOR_COUNT => {
-                            data.pending_sectors = raw_value.parse().ok();
-                        }
-                        smart_attributes::TEMPERATURE_CELSIUS | smart_attributes::TEMPERATURE_CELSIUS_ALT => {
-                            if data.temperature_celsius.is_none() {
-                                data.temperature_celsius = raw_value.parse::<u64>().ok().map(|v| v.min(255) as u8);
-                            }
-                        }
-                        smart_attributes::POWER_ON_HOURS => {
-                            if data.power_on_hours.is_none() {
-                                data.power_on_hours = raw_value.parse().ok();
-                            }
-                        }
-                        _ => {}
-                    }
+            if let Some(smart_status) = json.get("smart_status") {
+                if let Some(passed) = smart_status.get("passed").and_then(|v| v.as_bool()) {
+                    data.health_status = if passed {
+                        HealthStatus::Good
+                    } else {
+                        HealthStatus::Critical
+                    };
                 }
             }
-        }
 
-        if data.health_status == HealthStatus::Good {
-            data.health_status = data.determine_health_status();
-        }
-
-        Some(data)
-    }
-
-
-    fn get_smart_data_smartctl_text(device_node: &str) -> Option<SmartData> {
-        use std::process::Command;
-
-        let output = Command::new("smartctl")
-            .args(["-a", device_node])
-            .output()
-            .ok()?;
-
-        let text = String::from_utf8_lossy(&output.stdout);
-        Self::parse_smartctl_text(&text)
-    }
-
-
-    fn parse_smartctl_text(text: &str) -> Option<SmartData> {
-        let mut data = SmartData::default();
-
-        for line in text.lines() {
-            if line.contains("SMART overall-health self-assessment test result:") {
-                if line.contains("PASSED") {
-                    data.health_status = HealthStatus::Good;
-                } else if line.contains("FAILED") {
-                    data.health_status = HealthStatus::Critical;
+            if let Some(temp) = json.get("temperature") {
+                if let Some(current) = temp.get("current").and_then(|v| v.as_u64()) {
+                    data.temperature_celsius = Some(current.min(255) as u8);
                 }
             }
-        }
 
-        let mut in_attr_section = false;
-        for line in text.lines() {
-            if line.contains("ID#") && line.contains("ATTRIBUTE_NAME") {
-                in_attr_section = true;
-                continue;
+            if let Some(power_on) = json.get("power_on_time") {
+                if let Some(hours) = power_on.get("hours").and_then(|v| v.as_u64()) {
+                    data.power_on_hours = Some(hours);
+                }
             }
 
-            if in_attr_section {
-                if line.trim().is_empty() {
-                    break;
-                }
+            if let Some(ata_attrs) = json.get("ata_smart_attributes") {
+                if let Some(table) = ata_attrs.get("table").and_then(|v| v.as_array()) {
+                    for attr in table {
+                        let id = attr.get("id").and_then(|v| v.as_u64()).unwrap_or(0) as u8;
+                        if id == 0 {
+                            continue;
+                        }
 
-                let parts: Vec<&str> = line.split_whitespace().collect();
-                if parts.len() >= 10 {
-                    if let Ok(id) = parts[0].parse::<u8>() {
-                        let name = parts[1].replace("_", " ");
-                        let value = parts[3].parse::<u64>().unwrap_or(0);
-                        let worst = parts[4].parse::<u64>().unwrap_or(0);
-                        let thresh = parts[5].parse::<u64>().unwrap_or(0);
-                        let raw_value = parts[9].to_string();
+                        let name = attr
+                            .get("name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_else(|| SmartAttribute::get_standard_name(id))
+                            .to_string();
 
-                        let attr = SmartAttribute::new(id, name, value, worst, thresh, raw_value.clone());
-                        data.attributes.push(attr);
+                        let value = attr.get("value").and_then(|v| v.as_u64()).unwrap_or(0);
+                        let worst = attr.get("worst").and_then(|v| v.as_u64()).unwrap_or(0);
+                        let thresh = attr.get("thresh").and_then(|v| v.as_u64()).unwrap_or(0);
+
+                        let raw_value = attr
+                            .get("raw")
+                            .and_then(|v| v.get("value"))
+                            .and_then(|v| v.as_u64())
+                            .map(|v| v.to_string())
+                            .unwrap_or_default();
+
+                        let smart_attr =
+                            SmartAttribute::new(id, name, value, worst, thresh, raw_value.clone());
+                        data.attributes.push(smart_attr);
 
                         match id {
                             smart_attributes::REALLOCATED_SECTORS_COUNT => {
@@ -1757,9 +1656,11 @@ impl SmartDataReader {
                             smart_attributes::CURRENT_PENDING_SECTOR_COUNT => {
                                 data.pending_sectors = raw_value.parse().ok();
                             }
-                            smart_attributes::TEMPERATURE_CELSIUS | smart_attributes::TEMPERATURE_CELSIUS_ALT => {
+                            smart_attributes::TEMPERATURE_CELSIUS
+                            | smart_attributes::TEMPERATURE_CELSIUS_ALT => {
                                 if data.temperature_celsius.is_none() {
-                                    data.temperature_celsius = raw_value.parse::<u64>().ok().map(|v| v.min(255) as u8);
+                                    data.temperature_celsius =
+                                        raw_value.parse::<u64>().ok().map(|v| v.min(255) as u8);
                                 }
                             }
                             smart_attributes::POWER_ON_HOURS => {
@@ -1772,76 +1673,165 @@ impl SmartDataReader {
                     }
                 }
             }
+
+            if data.health_status == HealthStatus::Good {
+                data.health_status = data.determine_health_status();
+            }
+
+            Some(data)
         }
 
-        if data.health_status == HealthStatus::Good || data.health_status == HealthStatus::Unknown {
-            data.health_status = data.determine_health_status();
+        fn get_smart_data_smartctl_text(device_node: &str) -> Option<SmartData> {
+            use std::process::Command;
+
+            let output = Command::new("smartctl")
+                .args(["-a", device_node])
+                .output()
+                .ok()?;
+
+            let text = String::from_utf8_lossy(&output.stdout);
+            Self::parse_smartctl_text(&text)
         }
 
-        if data.attributes.is_empty() && data.health_status == HealthStatus::Unknown {
-            return None;
-        }
+        fn parse_smartctl_text(text: &str) -> Option<SmartData> {
+            let mut data = SmartData::default();
 
-        Some(data)
-    }
-
-
-    fn get_smart_data_sysfs(device_node: &str) -> Option<SmartData> {
-        let parent_device = get_parent_block_device(device_node);
-        let device_name = parent_device.trim_start_matches("/dev/");
-
-        let sysfs_path = format!("/sys/block/{}/device", device_name);
-
-        if !std::path::Path::new(&sysfs_path).exists() {
-            return None;
-        }
-
-        let mut data = SmartData::default();
-
-        if let Ok(state) = std::fs::read_to_string(format!("{}/state", sysfs_path)) {
-            let state = state.trim();
-            data.health_status = match state {
-                "running" => HealthStatus::Good,
-                "offline" | "blocked" => HealthStatus::Warning,
-                _ => HealthStatus::Unknown,
-            };
-        }
-
-        let hwmon_path = format!("{}/hwmon", sysfs_path);
-        if let Ok(entries) = std::fs::read_dir(&hwmon_path) {
-            for entry in entries.flatten() {
-                let temp_path = entry.path().join("temp1_input");
-                if let Ok(temp_str) = std::fs::read_to_string(&temp_path) {
-                    if let Ok(temp_millicelsius) = temp_str.trim().parse::<u64>() {
-                        data.temperature_celsius = Some((temp_millicelsius / 1000).min(255) as u8);
-                        break;
+            for line in text.lines() {
+                if line.contains("SMART overall-health self-assessment test result:") {
+                    if line.contains("PASSED") {
+                        data.health_status = HealthStatus::Good;
+                    } else if line.contains("FAILED") {
+                        data.health_status = HealthStatus::Critical;
                     }
                 }
             }
+
+            let mut in_attr_section = false;
+            for line in text.lines() {
+                if line.contains("ID#") && line.contains("ATTRIBUTE_NAME") {
+                    in_attr_section = true;
+                    continue;
+                }
+
+                if in_attr_section {
+                    if line.trim().is_empty() {
+                        break;
+                    }
+
+                    let parts: Vec<&str> = line.split_whitespace().collect();
+                    if parts.len() >= 10 {
+                        if let Ok(id) = parts[0].parse::<u8>() {
+                            let name = parts[1].replace("_", " ");
+                            let value = parts[3].parse::<u64>().unwrap_or(0);
+                            let worst = parts[4].parse::<u64>().unwrap_or(0);
+                            let thresh = parts[5].parse::<u64>().unwrap_or(0);
+                            let raw_value = parts[9].to_string();
+
+                            let attr = SmartAttribute::new(
+                                id,
+                                name,
+                                value,
+                                worst,
+                                thresh,
+                                raw_value.clone(),
+                            );
+                            data.attributes.push(attr);
+
+                            match id {
+                                smart_attributes::REALLOCATED_SECTORS_COUNT => {
+                                    data.reallocated_sectors = raw_value.parse().ok();
+                                }
+                                smart_attributes::CURRENT_PENDING_SECTOR_COUNT => {
+                                    data.pending_sectors = raw_value.parse().ok();
+                                }
+                                smart_attributes::TEMPERATURE_CELSIUS
+                                | smart_attributes::TEMPERATURE_CELSIUS_ALT => {
+                                    if data.temperature_celsius.is_none() {
+                                        data.temperature_celsius =
+                                            raw_value.parse::<u64>().ok().map(|v| v.min(255) as u8);
+                                    }
+                                }
+                                smart_attributes::POWER_ON_HOURS => {
+                                    if data.power_on_hours.is_none() {
+                                        data.power_on_hours = raw_value.parse().ok();
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+
+            if data.health_status == HealthStatus::Good
+                || data.health_status == HealthStatus::Unknown
+            {
+                data.health_status = data.determine_health_status();
+            }
+
+            if data.attributes.is_empty() && data.health_status == HealthStatus::Unknown {
+                return None;
+            }
+
+            Some(data)
         }
 
-        if data.health_status == HealthStatus::Unknown && data.temperature_celsius.is_none() {
-            return None;
+        fn get_smart_data_sysfs(device_node: &str) -> Option<SmartData> {
+            let parent_device = get_parent_block_device(device_node);
+            let device_name = parent_device.trim_start_matches("/dev/");
+
+            let sysfs_path = format!("/sys/block/{}/device", device_name);
+
+            if !std::path::Path::new(&sysfs_path).exists() {
+                return None;
+            }
+
+            let mut data = SmartData::default();
+
+            if let Ok(state) = std::fs::read_to_string(format!("{}/state", sysfs_path)) {
+                let state = state.trim();
+                data.health_status = match state {
+                    "running" => HealthStatus::Good,
+                    "offline" | "blocked" => HealthStatus::Warning,
+                    _ => HealthStatus::Unknown,
+                };
+            }
+
+            let hwmon_path = format!("{}/hwmon", sysfs_path);
+            if let Ok(entries) = std::fs::read_dir(&hwmon_path) {
+                for entry in entries.flatten() {
+                    let temp_path = entry.path().join("temp1_input");
+                    if let Ok(temp_str) = std::fs::read_to_string(&temp_path) {
+                        if let Ok(temp_millicelsius) = temp_str.trim().parse::<u64>() {
+                            data.temperature_celsius =
+                                Some((temp_millicelsius / 1000).min(255) as u8);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if data.health_status == HealthStatus::Unknown && data.temperature_celsius.is_none() {
+                return None;
+            }
+
+            Some(data)
         }
-
-        Some(data)
     }
-}
 
-impl LinuxDeviceMonitor {
-
-    pub fn get_smart_data(&self, device_node: &str) -> Option<SmartData> {
-        SmartDataReader::get_smart_data(device_node)
+    impl LinuxDeviceMonitor {
+        pub fn get_smart_data(&self, device_node: &str) -> Option<SmartData> {
+            SmartDataReader::get_smart_data(device_node)
+        }
     }
-}
 
-#[cfg(test)]
-mod smart_tests {
-    use super::*;
+    #[cfg(test)]
+    mod smart_tests {
+        use super::*;
 
-    #[test]
-    fn test_parse_smartctl_json_healthy() {
-        let json = r#"{
+        #[test]
+        fn test_parse_smartctl_json_healthy() {
+            let json = r#"{
             "smart_status": {"passed": true},
             "temperature": {"current": 35},
             "power_on_time": {"hours": 1000},
@@ -1854,18 +1844,18 @@ mod smart_tests {
             }
         }"#;
 
-        let result = SmartDataReader::parse_smartctl_json(json);
-        assert!(result.is_some());
-        let data = result.unwrap();
-        assert_eq!(data.health_status, HealthStatus::Good);
-        assert_eq!(data.temperature_celsius, Some(35));
-        assert_eq!(data.power_on_hours, Some(1000));
-        assert_eq!(data.reallocated_sectors, Some(0));
-    }
+            let result = SmartDataReader::parse_smartctl_json(json);
+            assert!(result.is_some());
+            let data = result.unwrap();
+            assert_eq!(data.health_status, HealthStatus::Good);
+            assert_eq!(data.temperature_celsius, Some(35));
+            assert_eq!(data.power_on_hours, Some(1000));
+            assert_eq!(data.reallocated_sectors, Some(0));
+        }
 
-    #[test]
-    fn test_parse_smartctl_json_failing() {
-        let json = r#"{
+        #[test]
+        fn test_parse_smartctl_json_failing() {
+            let json = r#"{
             "smart_status": {"passed": false},
             "ata_smart_attributes": {
                 "table": [
@@ -1874,15 +1864,15 @@ mod smart_tests {
             }
         }"#;
 
-        let result = SmartDataReader::parse_smartctl_json(json);
-        assert!(result.is_some());
-        let data = result.unwrap();
-        assert_eq!(data.health_status, HealthStatus::Critical);
-    }
+            let result = SmartDataReader::parse_smartctl_json(json);
+            assert!(result.is_some());
+            let data = result.unwrap();
+            assert_eq!(data.health_status, HealthStatus::Critical);
+        }
 
-    #[test]
-    fn test_parse_smartctl_text() {
-        let text = r#"
+        #[test]
+        fn test_parse_smartctl_text() {
+            let text = r#"
 smartctl 7.2 2020-12-30 r5155 [x86_64-linux-5.10.0] (local build)
 SMART overall-health self-assessment test result: PASSED
 
@@ -1892,15 +1882,15 @@ ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_
 194 Temperature_Celsius     0x0022   065   050   000    Old_age   Always       -       35
 "#;
 
-        let result = SmartDataReader::parse_smartctl_text(text);
-        assert!(result.is_some());
-        let data = result.unwrap();
-        assert_eq!(data.health_status, HealthStatus::Good);
-        assert_eq!(data.power_on_hours, Some(1234));
-        assert_eq!(data.temperature_celsius, Some(35));
-        assert_eq!(data.reallocated_sectors, Some(0));
+            let result = SmartDataReader::parse_smartctl_text(text);
+            assert!(result.is_some());
+            let data = result.unwrap();
+            assert_eq!(data.health_status, HealthStatus::Good);
+            assert_eq!(data.power_on_hours, Some(1234));
+            assert_eq!(data.temperature_celsius, Some(35));
+            assert_eq!(data.reallocated_sectors, Some(0));
+        }
     }
-}
 
     #[test]
     fn test_get_parent_block_device_whole_disk() {

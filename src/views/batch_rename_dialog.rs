@@ -8,20 +8,17 @@ use gpui::{
 use crate::models::{theme_colors, BatchRename, RenamePreview};
 use adabraka_ui::components::input::{InputEvent, InputState};
 
-
 #[derive(Clone, Debug)]
 pub enum BatchRenameDialogAction {
     Apply { renamed_paths: Vec<PathBuf> },
     Cancel,
 }
 
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RenameMode {
     Pattern,
     FindReplace,
 }
-
 
 pub struct BatchRenameDialog {
     batch_rename: BatchRename,
@@ -58,49 +55,58 @@ impl BatchRenameDialog {
             state
         });
 
-        cx.subscribe(&pattern_input, |dialog: &mut Self, input, event: &InputEvent, cx| {
-            if let InputEvent::Change = event {
-                if dialog.mode == RenameMode::Pattern {
-                    let content = input.read(cx).content.to_string();
-                    dialog.batch_rename.set_pattern(&content);
-                    cx.notify();
+        cx.subscribe(
+            &pattern_input,
+            |dialog: &mut Self, input, event: &InputEvent, cx| {
+                if let InputEvent::Change = event {
+                    if dialog.mode == RenameMode::Pattern {
+                        let content = input.read(cx).content.to_string();
+                        dialog.batch_rename.set_pattern(&content);
+                        cx.notify();
+                    }
                 }
-            }
-        })
+            },
+        )
         .detach();
 
-        cx.subscribe(&find_input, |dialog: &mut Self, input, event: &InputEvent, cx| {
-            if let InputEvent::Change = event {
-                if dialog.mode == RenameMode::FindReplace {
-                    let find = input.read(cx).content.to_string();
-                    let replace = dialog.replace_input.read(cx).content.to_string();
-                    dialog.batch_rename.set_find_replace_with_options(
-                        &find,
-                        &replace,
-                        dialog.use_regex,
-                        dialog.case_insensitive,
-                    );
-                    cx.notify();
+        cx.subscribe(
+            &find_input,
+            |dialog: &mut Self, input, event: &InputEvent, cx| {
+                if let InputEvent::Change = event {
+                    if dialog.mode == RenameMode::FindReplace {
+                        let find = input.read(cx).content.to_string();
+                        let replace = dialog.replace_input.read(cx).content.to_string();
+                        dialog.batch_rename.set_find_replace_with_options(
+                            &find,
+                            &replace,
+                            dialog.use_regex,
+                            dialog.case_insensitive,
+                        );
+                        cx.notify();
+                    }
                 }
-            }
-        })
+            },
+        )
         .detach();
 
-        cx.subscribe(&replace_input, |dialog: &mut Self, input, event: &InputEvent, cx| {
-            if let InputEvent::Change = event {
-                if dialog.mode == RenameMode::FindReplace {
-                    let find = dialog.find_input.read(cx).content.to_string();
-                    let replace = input.read(cx).content.to_string();
-                    dialog.batch_rename.set_find_replace_with_options(
-                        &find,
-                        &replace,
-                        dialog.use_regex,
-                        dialog.case_insensitive,
-                    );
-                    cx.notify();
+        cx.subscribe(
+            &replace_input,
+            |dialog: &mut Self, input, event: &InputEvent, cx| {
+                if let InputEvent::Change = event {
+                    if dialog.mode == RenameMode::FindReplace {
+                        let find = dialog.find_input.read(cx).content.to_string();
+                        let replace = input.read(cx).content.to_string();
+                        dialog.batch_rename.set_find_replace_with_options(
+                            &find,
+                            &replace,
+                            dialog.use_regex,
+                            dialog.case_insensitive,
+                        );
+                        cx.notify();
+                    }
                 }
-            }
-        })
+            },
+        )
         .detach();
 
         Self {
@@ -166,8 +172,7 @@ impl BatchRenameDialog {
             Ok(renamed_paths) => {
                 self.pending_action = Some(BatchRenameDialogAction::Apply { renamed_paths });
             }
-            Err(_) => {
-            }
+            Err(_) => {}
         }
         cx.notify();
     }
@@ -176,9 +181,7 @@ impl BatchRenameDialog {
         self.pending_action = Some(BatchRenameDialogAction::Cancel);
         cx.notify();
     }
-
 }
-
 
 impl Focusable for BatchRenameDialog {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
@@ -431,7 +434,11 @@ impl Render for BatchRenameDialog {
                                     .child(
                                         div()
                                             .text_xs()
-                                            .text_color(if has_conflicts { error_color } else { text_secondary })
+                                            .text_color(if has_conflicts {
+                                                error_color
+                                            } else {
+                                                text_secondary
+                                            })
                                             .child(if has_conflicts {
                                                 format!("{} conflicts detected", conflict_count)
                                             } else {
@@ -474,18 +481,21 @@ impl Render for BatchRenameDialog {
                                                 .text_ellipsis()
                                                 .child(preview.original.clone()),
                                         )
-                                        .child(
-                                            div()
-                                                .text_sm()
-                                                .text_color(arrow_color)
-                                                .child("→"),
-                                        )
+                                        .child(div().text_sm().text_color(arrow_color).child("→"))
                                         .child(
                                             div()
                                                 .flex_1()
                                                 .text_sm()
-                                                .text_color(if preview.has_conflict { error_color } else { text_primary })
-                                                .font_weight(if name_changed { gpui::FontWeight::MEDIUM } else { gpui::FontWeight::NORMAL })
+                                                .text_color(if preview.has_conflict {
+                                                    error_color
+                                                } else {
+                                                    text_primary
+                                                })
+                                                .font_weight(if name_changed {
+                                                    gpui::FontWeight::MEDIUM
+                                                } else {
+                                                    gpui::FontWeight::NORMAL
+                                                })
                                                 .overflow_hidden()
                                                 .text_ellipsis()
                                                 .child(preview.new_name.clone()),

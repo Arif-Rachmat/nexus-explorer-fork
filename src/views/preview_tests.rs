@@ -21,7 +21,6 @@ fn create_test_subdir(dir: &TempDir, name: &str) -> PathBuf {
     path
 }
 
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
 
@@ -53,7 +52,6 @@ proptest! {
     }
 }
 
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
 
@@ -84,7 +82,6 @@ proptest! {
     }
 }
 
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(50))]
 
@@ -112,7 +109,6 @@ proptest! {
         }
     }
 }
-
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
@@ -158,7 +154,6 @@ proptest! {
         }
     }
 }
-
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(50))]
@@ -226,7 +221,6 @@ proptest! {
         }
     }
 }
-
 
 #[test]
 fn test_format_size() {

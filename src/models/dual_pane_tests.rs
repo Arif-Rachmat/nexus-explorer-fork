@@ -218,12 +218,6 @@ fn test_dual_pane_sync_panes() {
     assert_eq!(dual.right_pane().path, PathBuf::from("/active"));
 }
 
-
-
-
-
-
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
 

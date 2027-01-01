@@ -2,8 +2,8 @@
 #![cfg(target_os = "windows")]
 
 use super::device_monitor::{
-    get_disk_space, Device, DeviceId, DeviceType, HealthStatus, SmartAttribute, SmartData,
-    smart_attributes,
+    get_disk_space, smart_attributes, Device, DeviceId, DeviceType, HealthStatus, SmartAttribute,
+    SmartData,
 };
 use std::path::PathBuf;
 
@@ -26,7 +26,9 @@ pub struct WmiDeviceEnumerator {
 
 impl WmiDeviceEnumerator {
     pub fn new() -> Self {
-        Self { _initialized: false }
+        Self {
+            _initialized: false,
+        }
     }
 
     pub fn enumerate_devices(&self) -> Vec<Device> {
@@ -59,10 +61,9 @@ impl WmiDeviceEnumerator {
             volume_serial_number: Option<String>,
         }
 
-        let com_con = COMLibrary::new()
-            .map_err(|e| format!("COM init failed: {}", e))?;
-        let wmi_con = WMIConnection::new(com_con)
-            .map_err(|e| format!("WMI connect failed: {}", e))?;
+        let com_con = COMLibrary::new().map_err(|e| format!("COM init failed: {}", e))?;
+        let wmi_con =
+            WMIConnection::new(com_con).map_err(|e| format!("WMI connect failed: {}", e))?;
 
         let results: Vec<Win32LogicalDisk> = wmi_con
             .raw_query("SELECT * FROM Win32_LogicalDisk")
@@ -71,10 +72,13 @@ impl WmiDeviceEnumerator {
         let mut devices = Vec::new();
         for (idx, disk) in results.into_iter().enumerate() {
             let path = PathBuf::from(format!("{}\\", disk.device_id));
-            if !path.exists() { continue; }
+            if !path.exists() {
+                continue;
+            }
 
             let device_type = wmi_drive_type_to_device_type(disk.drive_type);
-            let name = disk.volume_name
+            let name = disk
+                .volume_name
                 .filter(|n| !n.is_empty())
                 .unwrap_or_else(|| format!("Local Disk ({})", disk.device_id));
 
@@ -117,11 +121,12 @@ impl WmiDeviceEnumerator {
             drive_letter.trim_end_matches(':')
         );
 
-        let results: Vec<Win32LogicalDisk> = wmi_con
-            .raw_query(&query)
-            .map_err(|e| format!("{}", e))?;
+        let results: Vec<Win32LogicalDisk> =
+            wmi_con.raw_query(&query).map_err(|e| format!("{}", e))?;
 
-        results.into_iter().next()
+        results
+            .into_iter()
+            .next()
             .map(|d| WmiDeviceInfo {
                 device_id: d.device_id,
                 volume_name: d.volume_name,
@@ -140,7 +145,9 @@ impl WmiDeviceEnumerator {
         let mut devices = Vec::new();
         for letter in b'A'..=b'Z' {
             let path = PathBuf::from(format!("{}:\\", letter as char));
-            if !path.exists() { continue; }
+            if !path.exists() {
+                continue;
+            }
 
             let device_type = detect_drive_type(&path);
             let name = get_volume_name(&path)
@@ -151,8 +158,13 @@ impl WmiDeviceEnumerator {
                 DeviceType::UsbDrive | DeviceType::ExternalDrive | DeviceType::OpticalDrive
             );
 
-            let mut device = Device::new(DeviceId::new(letter as u64), name, path.clone(), device_type)
-                .with_removable(is_removable);
+            let mut device = Device::new(
+                DeviceId::new(letter as u64),
+                name,
+                path.clone(),
+                device_type,
+            )
+            .with_removable(is_removable);
 
             if let Ok((total, free)) = get_disk_space(&path) {
                 device = device.with_space(total, free);
@@ -164,7 +176,9 @@ impl WmiDeviceEnumerator {
 }
 
 impl Default for WmiDeviceEnumerator {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 const DRIVE_REMOVABLE: u32 = 2;
@@ -186,7 +200,11 @@ fn wmi_drive_type_to_device_type(drive_type: u32) -> DeviceType {
 
 fn detect_drive_type(path: &PathBuf) -> DeviceType {
     use std::os::windows::ffi::OsStrExt;
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     unsafe {
         let dt = windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(wide.as_ptr());
         wmi_drive_type_to_device_type(dt)
@@ -195,7 +213,11 @@ fn detect_drive_type(path: &PathBuf) -> DeviceType {
 
 fn get_volume_name(path: &PathBuf) -> Option<String> {
     use std::os::windows::ffi::OsStrExt;
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     let mut vol: [u16; 261] = [0; 261];
     let mut fs: [u16; 261] = [0; 261];
     let mut sn: u32 = 0;
@@ -204,27 +226,32 @@ fn get_volume_name(path: &PathBuf) -> Option<String> {
 
     unsafe {
         if windows_sys::Win32::Storage::FileSystem::GetVolumeInformationW(
-            wide.as_ptr(), vol.as_mut_ptr(), 261, &mut sn, &mut mcl, &mut flags, fs.as_mut_ptr(), 261
-        ) != 0 {
+            wide.as_ptr(),
+            vol.as_mut_ptr(),
+            261,
+            &mut sn,
+            &mut mcl,
+            &mut flags,
+            fs.as_mut_ptr(),
+            261,
+        ) != 0
+        {
             let len = vol.iter().position(|&c| c == 0).unwrap_or(vol.len());
             let name = String::from_utf16_lossy(&vol[..len]);
-            if !name.is_empty() { return Some(name); }
+            if !name.is_empty() {
+                return Some(name);
+            }
         }
     }
     None
 }
 
-
 pub struct SmartDataReader;
 
 impl SmartDataReader {
-
-
     pub fn get_smart_data(drive_letter: &str) -> Option<SmartData> {
-        Self::get_smart_data_wmi(drive_letter)
-            .or_else(|| Self::get_basic_disk_info(drive_letter))
+        Self::get_smart_data_wmi(drive_letter).or_else(|| Self::get_basic_disk_info(drive_letter))
     }
-
 
     fn get_smart_data_wmi(drive_letter: &str) -> Option<SmartData> {
         use serde::Deserialize;
@@ -269,7 +296,6 @@ impl SmartDataReader {
         None
     }
 
-
     fn get_basic_disk_info(drive_letter: &str) -> Option<SmartData> {
         use serde::Deserialize;
         use wmi::{COMLibrary, WMIConnection};
@@ -287,7 +313,7 @@ impl SmartDataReader {
         }
 
         let physical_drive = Self::get_physical_drive_number(drive_letter)?;
-        
+
         let com_con = COMLibrary::new().ok()?;
         let wmi_con = WMIConnection::new(com_con).ok()?;
 
@@ -315,7 +341,6 @@ impl SmartDataReader {
         None
     }
 
-
     fn get_physical_drive_number(drive_letter: &str) -> Option<String> {
         use serde::Deserialize;
         use wmi::{COMLibrary, WMIConnection};
@@ -331,7 +356,7 @@ impl SmartDataReader {
         }
 
         let drive = drive_letter.trim_end_matches(':').trim_end_matches('\\');
-        
+
         let com_con = COMLibrary::new().ok()?;
         let wmi_con = WMIConnection::new(com_con).ok()?;
 
@@ -352,7 +377,6 @@ impl SmartDataReader {
 
         None
     }
-
 
     pub fn parse_smart_attributes(raw_data: &[u8]) -> Vec<SmartAttribute> {
         let mut attributes = Vec::new();
@@ -405,7 +429,6 @@ impl SmartDataReader {
 }
 
 impl WmiDeviceEnumerator {
-
     pub fn get_smart_data(&self, drive_letter: &str) -> Option<SmartData> {
         SmartDataReader::get_smart_data(drive_letter)
     }

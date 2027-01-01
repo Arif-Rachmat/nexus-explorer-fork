@@ -2,12 +2,10 @@ use super::*;
 use proptest::prelude::*;
 use std::path::PathBuf;
 
-
 fn arb_frn() -> impl Strategy<Value = FileReferenceNumber> {
     (0u64..0x0000_FFFF_FFFF_FFFFu64, 0u16..=u16::MAX)
         .prop_map(|(record, seq)| FileReferenceNumber::new(record, seq))
 }
-
 
 fn arb_file_node() -> impl Strategy<Value = FileNode> {
     (
@@ -23,8 +21,6 @@ fn arb_file_node() -> impl Strategy<Value = FileNode> {
             FileNode::new(name, parent, is_dir, size, created, modified, attrs)
         })
 }
-
-
 
 fn arb_mft_tree(
     max_depth: usize,
@@ -435,7 +431,6 @@ fn test_mft_corrupted_data_rejection() {
     let result = MftIndex::deserialize(truncated);
     assert!(result.is_err(), "Truncated data should be rejected");
 }
-
 
 fn arb_mft_index() -> impl Strategy<Value = MftIndex> {
     ("[A-Z]:", 0u64..u64::MAX, arb_mft_tree(3, 5)).prop_map(|(volume, cursor, tree)| {

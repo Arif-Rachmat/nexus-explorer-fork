@@ -3,9 +3,7 @@ use std::fs;
 use std::path::PathBuf;
 use thiserror::Error;
 
-
 pub const MAX_FAVORITES: usize = 10;
-
 
 #[derive(Debug, Error, PartialEq, Clone)]
 pub enum FavoritesError {
@@ -27,7 +25,6 @@ pub enum FavoritesError {
     #[error("Serialization error: {0}")]
     Serialization(String),
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Favorite {
@@ -63,13 +60,11 @@ impl Favorite {
         }
     }
 
-
     pub fn validate(&mut self) -> bool {
         self.is_valid = self.path.exists();
         self.is_valid
     }
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Favorites {
@@ -92,7 +87,6 @@ impl Favorites {
         }
     }
 
-
     pub fn add(&mut self, path: PathBuf) -> Result<(), FavoritesError> {
         if self.items.len() >= self.max_count {
             return Err(FavoritesError::MaxReached(self.max_count));
@@ -110,14 +104,12 @@ impl Favorites {
         Ok(())
     }
 
-
     pub fn remove(&mut self, index: usize) -> Result<Favorite, FavoritesError> {
         if index >= self.items.len() {
             return Err(FavoritesError::IndexOutOfBounds(index));
         }
         Ok(self.items.remove(index))
     }
-
 
     pub fn remove_by_path(&mut self, path: &PathBuf) -> Option<Favorite> {
         if let Some(index) = self.items.iter().position(|f| &f.path == path) {
@@ -126,7 +118,6 @@ impl Favorites {
             None
         }
     }
-
 
     pub fn reorder(&mut self, from: usize, to: usize) -> Result<(), FavoritesError> {
         let len = self.items.len();
@@ -146,31 +137,25 @@ impl Favorites {
         Ok(())
     }
 
-
     pub fn items(&self) -> &[Favorite] {
         &self.items
     }
-
 
     pub fn items_mut(&mut self) -> &mut Vec<Favorite> {
         &mut self.items
     }
 
-
     pub fn len(&self) -> usize {
         self.items.len()
     }
-
 
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
 
-
     pub fn is_full(&self) -> bool {
         self.items.len() >= self.max_count
     }
-
 
     pub fn validate_all(&mut self) -> Vec<usize> {
         let mut invalid_indices = Vec::new();
@@ -182,7 +167,6 @@ impl Favorites {
         invalid_indices
     }
 
-
     fn config_path() -> Result<PathBuf, FavoritesError> {
         let config_dir = dirs::config_dir()
             .ok_or_else(|| FavoritesError::Io("Could not find config directory".to_string()))?;
@@ -190,7 +174,6 @@ impl Favorites {
         let app_config = config_dir.join("nexus-explorer");
         Ok(app_config.join("favorites.json"))
     }
-
 
     pub fn save(&self) -> Result<(), FavoritesError> {
         let path = Self::config_path()?;
@@ -206,7 +189,6 @@ impl Favorites {
 
         Ok(())
     }
-
 
     pub fn load() -> Result<Self, FavoritesError> {
         let path = Self::config_path()?;
@@ -227,16 +209,13 @@ impl Favorites {
         Ok(favorites)
     }
 
-
     pub fn contains(&self, path: &PathBuf) -> bool {
         self.items.iter().any(|f| &f.path == path)
     }
 
-
     pub fn get(&self, index: usize) -> Option<&Favorite> {
         self.items.get(index)
     }
-
 
     pub fn find_index(&self, path: &PathBuf) -> Option<usize> {
         self.items.iter().position(|f| &f.path == path)

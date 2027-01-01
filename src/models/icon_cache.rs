@@ -8,10 +8,7 @@ use lru::LruCache;
 use super::IconKey;
 use crate::utils::rgba_to_bgra_inplace;
 
-
 const DEFAULT_MAX_ENTRIES: usize = 500;
-
-
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderImage {
@@ -29,7 +26,6 @@ impl RenderImage {
         }
     }
 
-
     pub fn default_placeholder() -> Self {
         let pixel = [128u8, 128, 128, 255];
         let data: Vec<u8> = pixel.iter().cycle().take(16 * 16 * 4).copied().collect();
@@ -39,7 +35,6 @@ impl RenderImage {
             data,
         }
     }
-
 
     pub fn default_folder() -> Self {
         let pixel = [200u8, 180, 100, 255];
@@ -52,11 +47,6 @@ impl RenderImage {
     }
 }
 
-
-
-
-
-
 pub struct IconCache {
     textures: HashMap<IconKey, RenderImage>,
     lru: LruCache<IconKey, ()>,
@@ -67,11 +57,9 @@ pub struct IconCache {
 }
 
 impl IconCache {
-
     pub fn new() -> Self {
         Self::with_capacity(DEFAULT_MAX_ENTRIES)
     }
-
 
     pub fn with_capacity(max_entries: usize) -> Self {
         let capacity =
@@ -87,22 +75,17 @@ impl IconCache {
         }
     }
 
-
     pub fn max_entries(&self) -> usize {
         self.max_entries
     }
-
 
     pub fn len(&self) -> usize {
         self.textures.len()
     }
 
-
     pub fn is_empty(&self) -> bool {
         self.textures.is_empty()
     }
-
-
 
     pub fn get_icon(&mut self, key: &IconKey) -> Option<&RenderImage> {
         if self.textures.contains_key(key) {
@@ -112,8 +95,6 @@ impl IconCache {
             None
         }
     }
-
-
 
     pub fn get_or_default(&mut self, key: &IconKey) -> &RenderImage {
         if self.textures.contains_key(key) {
@@ -130,21 +111,17 @@ impl IconCache {
         }
     }
 
-
     pub fn contains(&self, key: &IconKey) -> bool {
         self.textures.contains_key(key)
     }
-
 
     pub fn is_pending(&self, key: &IconKey) -> bool {
         self.pending.contains(key)
     }
 
-
     pub fn pending_keys(&self) -> &HashSet<IconKey> {
         &self.pending
     }
-
 
     pub fn insert(&mut self, key: IconKey, image: RenderImage) {
         self.pending.remove(&key);
@@ -161,13 +138,11 @@ impl IconCache {
         self.lru.put(key, ());
     }
 
-
     pub fn remove(&mut self, key: &IconKey) -> Option<RenderImage> {
         self.lru.pop(key);
         self.pending.remove(key);
         self.textures.remove(key)
     }
-
 
     pub fn clear(&mut self) {
         self.textures.clear();
@@ -175,16 +150,13 @@ impl IconCache {
         self.pending.clear();
     }
 
-
     pub fn remove_pending(&mut self, key: &IconKey) {
         self.pending.remove(key);
     }
 
-
     pub fn default_icon(&self) -> &RenderImage {
         &self.default_icon
     }
-
 
     pub fn folder_icon(&self) -> &RenderImage {
         &self.folder_icon
@@ -196,7 +168,6 @@ impl Default for IconCache {
         Self::new()
     }
 }
-
 
 #[derive(Debug, Clone)]
 pub struct IconFetchResult {
@@ -227,19 +198,11 @@ impl IconFetchResult {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub struct IconFetchRequest {
     pub key: IconKey,
     pub path: Option<std::path::PathBuf>,
 }
-
-
-
-
-
-
-
 
 pub struct IconFetchPipeline {
     request_tx: Sender<IconFetchRequest>,
@@ -248,7 +211,6 @@ pub struct IconFetchPipeline {
 }
 
 impl IconFetchPipeline {
-
     pub fn new() -> Self {
         let (request_tx, request_rx) = flume::unbounded::<IconFetchRequest>();
         let (result_tx, result_rx) = flume::unbounded::<IconFetchResult>();
@@ -264,13 +226,10 @@ impl IconFetchPipeline {
         }
     }
 
-
     pub fn request_icon(&self, key: IconKey, path: Option<std::path::PathBuf>) {
         let request = IconFetchRequest { key, path };
         let _ = self.request_tx.send(request);
     }
-
-
 
     pub fn poll_results(&self) -> Vec<IconFetchResult> {
         let mut results = Vec::new();
@@ -279,7 +238,6 @@ impl IconFetchPipeline {
         }
         results
     }
-
 
     pub fn result_receiver(&self) -> &Receiver<IconFetchResult> {
         &self.result_rx
@@ -333,8 +291,6 @@ impl Default for IconFetchPipeline {
 }
 
 impl IconCache {
-
-
     pub fn process_fetch_results(&mut self, results: Vec<IconFetchResult>) -> usize {
         let mut count = 0;
         for result in results {
@@ -347,7 +303,6 @@ impl IconCache {
         }
         count
     }
-
 
     pub fn queue_pending_fetches(&self, pipeline: &IconFetchPipeline) {
         for key in &self.pending {
