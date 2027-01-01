@@ -35,3 +35,45 @@ Read each result separately. The binary links the same library as the integratio
 | update-homebrew.yml | Published release or dispatch. Fetches upstream DMGs and pushes formula updates. Unsuitable for this fork. |
 
 Keep release paths dormant. Before any release, require explicit owner approval, review trigger and token scope, replace upstream destinations and unsafe input interpolation, lock builds, verify signing credentials privately, and test archives and rollback. No permission or secret settings are implied by workflow files.
+
+## Terminal checks
+
+See [the design decision](adr/0001-terminal.md) for process ownership, limitations and rollback.
+
+```sh
+cargo test --locked --lib models::pty_service
+cargo test --locked --lib models::terminal_engine
+cargo test --locked --lib views::terminal
+cargo test --locked --lib terminal_settings_are_backwards_compatible
+```
+
+The Unix stress test starts 100 disposable shells, waits for each result and checks that no direct child remains waitable. It does not measure memory or prove that all descendants exited. The headless fixtures cover split UTF-8, CJK, emoji, combining marks, color, style, history, selection, private modes, synchronized updates, replies and clipboard policy.
+
+For a manual run, launch from the checkout under a clean profile. Use native runner results for each OS and record shell version, display server, font and renderer.
+
+1. Open the toolbar terminal or **Open Terminal Here**. On a POSIX shell, run `printf '\033[1;31mred\033[0m normal\n'`, then `stty size`. Resize the panel and compare the new size.
+2. Type `echo pending` without Enter. Navigate to a different folder. Confirm input is unchanged. Hide and reopen the panel. Run `pwd` and compare the next launch directory in the header.
+3. Run `echo final; exit 7`. Confirm output and status persist. Restart and check `pwd`. Repeat with normal exit, Ctrl+D and Terminate. Interrupt a foreground command with Ctrl+C. Open two tabs and verify independent prompts and process cleanup after each kind of tab close. On Windows use `echo final & exit 7` in CMD.
+4. Check wheel and Shift+PageUp/PageDown, drag selection, Ctrl+Shift+C/V or Command+C/V, multiline paste into an editor and alternate-screen restoration. Use Shift to select locally during mouse reporting. Compare with Neovim, tmux, btop and fzf.
+5. Verify themed prompts on Wayland and X11 using an existing Oh My Zsh, Powerlevel10k or Starship profile with and without the preferred font. Record missing glyphs separately from cursor alignment errors. Do not alter a user's profile to run the test.
+
+The optional `terminal` object in `nexus-explorer/settings.json` under the platform config directory defaults to the following values. Existing files may omit any of these fields. Restart the app to apply changes.
+
+```json
+{
+  "terminal": {
+    "font_family": "JetBrains Mono",
+    "font_size": 13,
+    "line_height": 1.4,
+    "scrollback": 10000
+  }
+}
+```
+
+Use a monospaced family with the glyphs your prompt needs. Size is in logical pixels (8–48), line height is a multiplier (1–3, at least the font height) and history is capped at 100,000 rows. On Unix an absolute `SHELL` pointing to a file takes precedence over the account shell. Windows uses the system command interpreter.
+
+## Current evidence
+
+On the Phase 00 branch, the locked all-target build passed on Debian 13 x86-64 with Rust 1.92.0. The local run executed 777 library and 12 integration tests with no failures or ignored tests. Focused rustfmt checks passed for the PTY, engine, terminal view and search tests. Repository-wide formatting still reports differences in 98 Rust files, and strict Clippy fails. Keep cleanup separate from behavior changes.
+
+X11 with software Vulkan showed colored text, a 13×113 PTY, retained final output and status 7, mouse restart, unchanged pending input during directory navigation, and Zsh exit, Enter restart and Ctrl+D. The manual smoke run preceded the final synchronized-update timer change. The PTY module and its tests also type-checked in isolation for x86_64-pc-windows-msvc and aarch64-apple-darwin. These checks do not cover native execution or full application builds on those platforms. Wayland, themed prompts, hardware performance and packaged installations remain unverified.

@@ -39,6 +39,8 @@ Some operations still wait for filesystem work on the UI thread. See the [roadma
 
 Each file tab has its own shell. Hiding the panel preserves the session. After exit, review the output and choose **Restart**. A new shell starts in the current file tab directory. Navigation never types commands into a running program. Closing the tab terminates its shell.
 
+See [terminal settings and checks](docs/DEVELOPMENT.md#terminal-checks) for font fallback, scrollback and keyboard controls.
+
 ## Installation
 
 Build this fork [from source](#from-source). The package links below are for the **upstream project** and do not include fork changes. See [Development](docs/DEVELOPMENT.md) for dependencies and [platform status](docs/ARCHITECTURE.md) for validation limits.
