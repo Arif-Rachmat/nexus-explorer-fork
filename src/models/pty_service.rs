@@ -368,10 +368,29 @@ mod tests {
             ..Default::default()
         })
         .unwrap();
-        pty.write(b"stty size\r").unwrap();
+        // In canonical mode an early Ctrl+D can be consumed before the
+        // shell switches back to its interactive line editor.
+        pty.write(b"PS1='rea''dy> '; stty size\r").unwrap();
+        let output = wait_for_output(&events, "ready> ");
+        assert!(output.contains("31 99"), "{output}");
         pty.write(key_codes::CTRL_D).unwrap();
-        let (_, text) = finish(events);
-        assert!(text.contains("31 99"), "{text}");
+        assert_eq!(finish(events).0, 0);
+    }
+
+    #[cfg(unix)]
+    fn wait_for_output(events: &Receiver<PtyEvent>, expected: &str) -> String {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut text = Vec::new();
+        while !String::from_utf8_lossy(&text).contains(expected) {
+            let Ok(PtyEvent::Output(bytes)) = events.recv_deadline(deadline) else {
+                panic!(
+                    "expected {expected:?}, received {:?}",
+                    String::from_utf8_lossy(&text)
+                );
+            };
+            text.extend(bytes);
+        }
+        String::from_utf8_lossy(&text).into_owned()
     }
 
     #[cfg(unix)]
@@ -379,14 +398,7 @@ mod tests {
     fn control_c_recovers_prompt_and_input() {
         let (pty, events, _) = shell();
         pty.write(b"printf '%s%s' read ing; read name\r").unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut text = Vec::new();
-        while !String::from_utf8_lossy(&text).contains("reading") {
-            let PtyEvent::Output(bytes) = events.recv_deadline(deadline).unwrap() else {
-                panic!("shell ended before read");
-            };
-            text.extend(bytes);
-        }
+        wait_for_output(&events, "reading");
         pty.write(key_codes::CTRL_C).unwrap();
         pty.write(b"\rexit 9\r").unwrap();
         assert_eq!(finish(events).0, 9);
