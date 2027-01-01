@@ -1307,7 +1307,7 @@ impl PlatformAdapter for LinuxAdapter {
 
         self.udev_monitor
             .start(sender)
-            .map_err(|e| PlatformError::PlatformNotSupported(e))?;
+            .map_err(PlatformError::PlatformNotSupported)?;
 
         self.is_monitoring.store(true, Ordering::SeqCst);
         Ok(())
@@ -1342,7 +1342,7 @@ impl PlatformAdapter for LinuxAdapter {
 
         self.udisks2_client
             .unmount(path.to_str().unwrap_or(""))
-            .map_err(|e| PlatformError::EjectFailed(e))?;
+            .map_err(PlatformError::EjectFailed)?;
 
         let _ = self.udisks2_client.power_off(path.to_str().unwrap_or(""));
 
@@ -1383,7 +1383,7 @@ impl PlatformAdapter for LinuxAdapter {
         cmd.args(&mkfs_args);
         cmd.arg(path.to_str().unwrap_or(""));
 
-        let output = cmd.output().map_err(|e| PlatformError::Io(e))?;
+        let output = cmd.output().map_err(PlatformError::Io)?;
 
         if output.status.success() {
             Ok(())
@@ -1479,7 +1479,7 @@ impl PlatformAdapter for LinuxAdapter {
                 let output = std::process::Command::new(&cmd)
                     .args(&args)
                     .output()
-                    .map_err(|e| PlatformError::Io(e))?;
+                    .map_err(PlatformError::Io)?;
 
                 if output.status.success() {
                     Ok(())
@@ -1547,7 +1547,7 @@ fn try_mount_with_privilege(image_path: &Path, mount_point: &Path) -> PlatformRe
     let output = std::process::Command::new("mount")
         .args(["-o", "loop,ro", image_str, mount_str])
         .output()
-        .map_err(|e| PlatformError::Io(e))?;
+        .map_err(PlatformError::Io)?;
 
     if output.status.success() {
         return Ok(());
@@ -1646,7 +1646,7 @@ fn unmount_linux_disk_image(mount_point: &Path) -> PlatformResult<()> {
     let output = std::process::Command::new("umount")
         .arg(mount_str)
         .output()
-        .map_err(|e| PlatformError::Io(e))?;
+        .map_err(PlatformError::Io)?;
 
     if output.status.success() {
         let _ = std::fs::remove_dir(mount_point);

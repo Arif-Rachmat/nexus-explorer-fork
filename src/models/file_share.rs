@@ -496,7 +496,7 @@ fn remove_linux_share(share_name: &str) -> ShareResult<()> {
     let output = Command::new("net")
         .args(["usershare", "delete", share_name])
         .output()
-        .map_err(|e| ShareError::Io(e))?;
+        .map_err(ShareError::Io)?;
 
     if output.status.success() {
         Ok(())
@@ -1058,11 +1058,9 @@ fn copy_to_clipboard(text: &str) -> ShareResult<()> {
         match result {
             Ok(mut child) => {
                 if let Some(stdin) = child.stdin.as_mut() {
-                    stdin
-                        .write_all(text.as_bytes())
-                        .map_err(|e| ShareError::Io(e))?;
+                    stdin.write_all(text.as_bytes()).map_err(ShareError::Io)?;
                 }
-                child.wait().map_err(|e| ShareError::Io(e))?;
+                child.wait().map_err(ShareError::Io)?;
                 Ok(())
             }
             Err(_) => {
@@ -1070,14 +1068,12 @@ fn copy_to_clipboard(text: &str) -> ShareResult<()> {
                     .args(["--clipboard", "--input"])
                     .stdin(Stdio::piped())
                     .spawn()
-                    .map_err(|e| ShareError::Io(e))?;
+                    .map_err(ShareError::Io)?;
 
                 if let Some(stdin) = child.stdin.as_mut() {
-                    stdin
-                        .write_all(text.as_bytes())
-                        .map_err(|e| ShareError::Io(e))?;
+                    stdin.write_all(text.as_bytes()).map_err(ShareError::Io)?;
                 }
-                child.wait().map_err(|e| ShareError::Io(e))?;
+                child.wait().map_err(ShareError::Io)?;
                 Ok(())
             }
         }

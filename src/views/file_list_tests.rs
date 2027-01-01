@@ -927,10 +927,7 @@ fn test_move_selection_with_no_initial_selection() {
     list.set_entries(create_test_entries(10));
     assert!(list.selected_index().is_none());
 
-    let new_index = match list.selected_index() {
-        Some(current) => current,
-        None => 0,
-    };
+    let new_index = list.selected_index().unwrap_or_default();
     list.set_selected_index(Some(new_index));
 
     assert_eq!(list.selected_index(), Some(0));

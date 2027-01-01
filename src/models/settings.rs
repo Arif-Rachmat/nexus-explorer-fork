@@ -129,7 +129,7 @@ impl GridConfig {
         if columns == 0 {
             return 0;
         }
-        (item_count + columns - 1) / columns
+        item_count.div_ceil(columns)
     }
 
     pub fn position_for_index(&self, index: usize, viewport_width: f32) -> (usize, usize) {
@@ -544,7 +544,7 @@ mod tests {
             );
 
             if item_count > 0 && rows > 0 {
-                let min_rows_needed = (item_count + columns - 1) / columns;
+                let min_rows_needed = item_count.div_ceil(columns);
                 prop_assert_eq!(
                     rows, min_rows_needed,
                     "Rows {} should equal minimum needed {}",

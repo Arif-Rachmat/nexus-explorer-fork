@@ -882,7 +882,7 @@ mod property_tests {
             prop_assert_eq!(device.used_space(), device.total_space.saturating_sub(device.free_space));
 
             let usage = device.usage_percentage();
-            prop_assert!(usage >= 0.0 && usage <= 1.0);
+            prop_assert!((0.0..=1.0).contains(&usage));
         }
     }
 }

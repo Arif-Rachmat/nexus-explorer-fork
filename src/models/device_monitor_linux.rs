@@ -1193,7 +1193,7 @@ impl super::device_monitor::DeviceMonitor {
         if let Some(device_node) = find_device_node_for_mount(&path) {
             client
                 .unmount(&device_node)
-                .map_err(|e| super::device_monitor::DeviceError::EjectFailed(e))?;
+                .map_err(super::device_monitor::DeviceError::EjectFailed)?;
 
             let _ = client.power_off(&device_node);
         } else {
@@ -1223,7 +1223,7 @@ impl super::device_monitor::DeviceMonitor {
         if let Some(device_node) = find_device_node_for_mount(&path) {
             client
                 .unmount(&device_node)
-                .map_err(|e| super::device_monitor::DeviceError::UnmountFailed(e))?;
+                .map_err(super::device_monitor::DeviceError::UnmountFailed)?;
         } else {
             let output = std::process::Command::new("umount").arg(&path).output()?;
 

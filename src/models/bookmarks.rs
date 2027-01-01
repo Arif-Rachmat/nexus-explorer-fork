@@ -264,7 +264,7 @@ impl BookmarkManager {
     pub fn find_by_shortcut(&self, shortcut: &KeyBinding) -> Option<&Bookmark> {
         self.bookmarks
             .iter()
-            .find(|b| b.shortcut.as_ref().map_or(false, |s| s == shortcut))
+            .find(|b| b.shortcut.as_ref() == Some(shortcut))
     }
 
     pub fn len(&self) -> usize {

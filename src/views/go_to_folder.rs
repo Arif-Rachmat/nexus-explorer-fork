@@ -104,7 +104,7 @@ impl GoToFolderView {
     fn expand_path(&self, input: &str) -> PathBuf {
         if input.starts_with('~') {
             if let Some(home) = dirs::home_dir() {
-                return home.join(&input[1..].trim_start_matches('/'));
+                return home.join(input[1..].trim_start_matches('/'));
             }
         }
         PathBuf::from(input)
@@ -421,7 +421,7 @@ mod tests {
     fn expand_path_helper(input: &str) -> PathBuf {
         if input.starts_with('~') {
             if let Some(home) = dirs::home_dir() {
-                return home.join(&input[1..].trim_start_matches('/'));
+                return home.join(input[1..].trim_start_matches('/'));
             }
         }
         PathBuf::from(input)

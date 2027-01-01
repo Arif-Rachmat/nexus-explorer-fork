@@ -242,11 +242,11 @@ impl ClipboardManager {
     }
 
     pub fn is_cut(&self) -> bool {
-        self.operation.as_ref().map_or(false, |op| op.is_cut())
+        self.operation.as_ref().is_some_and(|op| op.is_cut())
     }
 
     pub fn is_copy(&self) -> bool {
-        self.operation.as_ref().map_or(false, |op| op.is_copy())
+        self.operation.as_ref().is_some_and(|op| op.is_copy())
     }
 
     pub fn clear(&mut self) {
@@ -265,7 +265,7 @@ impl ClipboardManager {
     pub fn contains_path(&self, path: &PathBuf) -> bool {
         self.operation
             .as_ref()
-            .map_or(false, |op| op.paths().contains(path))
+            .is_some_and(|op| op.paths().contains(path))
     }
 
     pub fn is_path_cut(&self, path: &PathBuf) -> bool {
@@ -301,7 +301,7 @@ impl ClipboardManager {
     pub fn is_paste_active(&self) -> bool {
         self.active_paste
             .as_ref()
-            .map_or(false, |t| !t.is_cancelled())
+            .is_some_and(|t| !t.is_cancelled())
     }
 
     pub fn complete_paste(&mut self, was_cut: bool) {

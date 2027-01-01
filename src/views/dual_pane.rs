@@ -88,8 +88,8 @@ impl DualPaneView {
     pub fn new(initial_path: PathBuf, cx: &mut Context<Self>) -> Self {
         let dual_pane = DualPane::new(initial_path.clone());
 
-        let left_file_list = cx.new(|cx| FileListView::new(cx));
-        let right_file_list = cx.new(|cx| FileListView::new(cx));
+        let left_file_list = cx.new(FileListView::new);
+        let right_file_list = cx.new(FileListView::new);
 
         Self {
             dual_pane,
@@ -106,8 +106,8 @@ impl DualPaneView {
     pub fn with_paths(left_path: PathBuf, right_path: PathBuf, cx: &mut Context<Self>) -> Self {
         let dual_pane = DualPane::with_paths(left_path, right_path);
 
-        let left_file_list = cx.new(|cx| FileListView::new(cx));
-        let right_file_list = cx.new(|cx| FileListView::new(cx));
+        let left_file_list = cx.new(FileListView::new);
+        let right_file_list = cx.new(FileListView::new);
 
         Self {
             dual_pane,

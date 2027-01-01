@@ -396,14 +396,14 @@ fn verify_sort_order(
                     .name
                     .rsplit('.')
                     .next()
-                    .filter(|e| *e != &a.name)
+                    .filter(|e| *e != a.name)
                     .unwrap_or("")
                     .to_lowercase();
                 let ext_b = b
                     .name
                     .rsplit('.')
                     .next()
-                    .filter(|e| *e != &b.name)
+                    .filter(|e| *e != b.name)
                     .unwrap_or("")
                     .to_lowercase();
                 ext_a.cmp(&ext_b)

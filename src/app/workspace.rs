@@ -252,11 +252,11 @@ impl Workspace {
                 status_bar_view
             });
 
-            let quick_look = cx.new(|cx| QuickLookView::new(cx));
+            let quick_look = cx.new(QuickLookView::new);
 
-            let toast_manager = cx.new(|cx| ToastManager::new(cx));
+            let toast_manager = cx.new(ToastManager::new);
 
-            let smart_folder_dialog = cx.new(|cx| SmartFolderDialog::new(cx));
+            let smart_folder_dialog = cx.new(SmartFolderDialog::new);
 
             let sidebar_for_file_list = sidebar.clone();
             let status_bar_for_file_list = status_bar.clone();
@@ -480,7 +480,7 @@ impl Workspace {
     }
 
     fn open_dialog(&mut self, is_file: bool, cx: &mut Context<Self>) {
-        let input_state = cx.new(|cx| InputState::new(cx));
+        let input_state = cx.new(InputState::new);
 
         cx.subscribe(
             &input_state,
@@ -1963,12 +1963,7 @@ impl Workspace {
                 }
             })
             .join()
-            .unwrap_or_else(|_| {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    "Thread panic",
-                ))
-            });
+            .unwrap_or_else(|_| Err(std::io::Error::other("Thread panic")));
 
             let _ = this.update(cx, |workspace, cx| match result {
                 Ok(()) => {
@@ -2251,12 +2246,7 @@ impl Workspace {
                 }
             })
             .join()
-            .unwrap_or_else(|_| {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    "Thread panic",
-                ))
-            });
+            .unwrap_or_else(|_| Err(std::io::Error::other("Thread panic")));
 
             let _ = this.update(cx, |workspace, cx| match result {
                 Ok(()) => {
@@ -2371,7 +2361,7 @@ impl Workspace {
         });
 
         cx.spawn(async move |this, cx| {
-            let result = std::thread::spawn(|| crate::models::empty_trash())
+            let result = std::thread::spawn(crate::models::empty_trash)
                 .join()
                 .unwrap_or_else(|_| Err("Thread panic".to_string()));
 

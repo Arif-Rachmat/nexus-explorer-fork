@@ -113,7 +113,7 @@ pub fn max_batches_for_items(item_count: usize, batch_size: usize) -> usize {
     if batch_size == 0 {
         return 0;
     }
-    let size_based = (item_count + batch_size - 1) / batch_size;
+    let size_based = item_count.div_ceil(batch_size);
     size_based + 1
 }
 

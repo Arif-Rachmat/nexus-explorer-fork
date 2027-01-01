@@ -342,7 +342,7 @@ impl AsyncHashCalculator {
             Ok(HashResult::new(algorithm, hash))
         })
         .await
-        .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?
+        .map_err(|e| io::Error::other(e.to_string()))?
     }
 
     pub async fn calculate_all_hashes<F>(

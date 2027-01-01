@@ -5,7 +5,7 @@ pub fn rgba_to_bgra_pixel(r: u8, g: u8, b: u8, a: u8) -> (u8, u8, u8, u8) {
 
 pub fn rgba_to_bgra_inplace(data: &mut [u8]) {
     debug_assert!(
-        data.len() % 4 == 0,
+        data.len().is_multiple_of(4),
         "Data length must be a multiple of 4 (RGBA pixels)"
     );
 
@@ -16,7 +16,7 @@ pub fn rgba_to_bgra_inplace(data: &mut [u8]) {
 
 pub fn rgba_to_bgra(data: &[u8]) -> Vec<u8> {
     debug_assert!(
-        data.len() % 4 == 0,
+        data.len().is_multiple_of(4),
         "Data length must be a multiple of 4 (RGBA pixels)"
     );
 

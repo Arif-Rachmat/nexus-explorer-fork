@@ -346,13 +346,13 @@ impl ArchiveManager {
             if path.is_file() {
                 let name = path
                     .file_name()
-                    .map(|n| PathBuf::from(n))
+                    .map(PathBuf::from)
                     .unwrap_or_else(|| path.clone());
                 files.push((path.clone(), name));
             } else if path.is_dir() {
                 let base_name = path
                     .file_name()
-                    .map(|n| PathBuf::from(n))
+                    .map(PathBuf::from)
                     .unwrap_or_else(|| PathBuf::from("archive"));
                 self.collect_dir_files(path, &base_name, &mut files)?;
             }
