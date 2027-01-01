@@ -1,22 +1,22 @@
 # Nexus Explorer
 
-A blazing-fast, GPU-accelerated file explorer built with Rust and GPUI.
+A native file explorer built with Rust and GPUI. This fork tracks [Augani/nexus-explorer](https://github.com/Augani/nexus-explorer).
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Rust](https://img.shields.io/badge/rust-1.75%2B-orange.svg)
+![Rust](https://img.shields.io/badge/rust-1.92.0-orange.svg)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)
 
 ## Overview
 
-Nexus Explorer is a next-generation file manager designed for speed. Built on the GPUI framework (from the Zed editor), it achieves sub-16ms response times by leveraging GPU acceleration and an asynchronous, non-blocking architecture.
+Nexus Explorer uses GPUI for rendering and parallel workers for directory traversal.
 
-**The UI never waits for the file system.** Directory contents appear instantly from cache while background workers reconcile with the disk.
+Some operations still wait for filesystem work on the UI thread. See the [roadmap](docs/ARCHITECTURE.md#roadmap).
 
 ## Features
 
-- **GPU-Accelerated Rendering** - Smooth 120Hz scrolling through millions of files
-- **Parallel Directory Traversal** - Uses `jwalk` for 4x faster scanning than traditional methods
-- **Fuzzy Search** - Powered by `nucleo` (from Helix editor), up to 8x faster than fzf
+- **GPU-Accelerated Rendering** - Native GPUI views
+- **Parallel Directory Traversal** - Uses `jwalk`
+- **Fuzzy Search** - Powered by `nucleo` (from Helix editor)
 - **Multiple View Modes** - List, Grid, Column, and Dual-Pane views
 - **Quick Look** - Preview files without opening them
 - **Integrated Terminal** - Full terminal emulator built-in
@@ -40,6 +40,8 @@ Nexus Explorer is a next-generation file manager designed for speed. Built on th
 Each tab maintains its own terminal instance with full state preservation. The terminal automatically follows your folder navigation, eliminating the need to manually `cd` when browsing directories.
 
 ## Installation
+
+Build this fork [from source](#from-source). The package links below are for the **upstream project** and do not include fork changes. See [Development](docs/DEVELOPMENT.md) for dependencies and [platform status](docs/ARCHITECTURE.md) for validation limits.
 
 ### macOS
 
@@ -91,15 +93,15 @@ sudo ./install.sh
 ### From Source
 
 ```bash
-git clone https://github.com/augani/nexus-explorer.git
-cd nexus-explorer
-cargo build --release
+git clone https://github.com/Arif-Rachmat/nexus-explorer-fork.git
+cd nexus-explorer-fork
+cargo build --locked --release
 ./target/release/nexus-explorer
 ```
 
 ### Build Requirements
 
-- Rust 1.75 or later
+- Rust 1.92.0 via rustup
 - macOS 12+, Windows 10+, or Linux with Vulkan support
 
 **macOS:** Install Xcode command line tools:
@@ -110,7 +112,7 @@ xcode-select --install
 **Linux:** Install dependencies:
 ```bash
 # Ubuntu/Debian
-sudo apt install libxcb1-dev libxkbcommon-dev libvulkan-dev
+sudo apt install libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libudev-dev pkg-config
 
 # Fedora
 sudo dnf install libxcb-devel libxkbcommon-devel vulkan-loader-devel
@@ -201,13 +203,14 @@ Contributions are welcome! Please read our [Contributing Guide](CONTRIBUTING.md)
 
 ```bash
 # Clone with submodules
-git clone --recursive https://github.com/augani/nexus-explorer.git
+git clone --recursive https://github.com/Arif-Rachmat/nexus-explorer-fork.git
+cd nexus-explorer-fork
 
 # Run tests
-cargo test
+cargo test --locked --all-targets
 
 # Run with debug logging
-RUST_LOG=debug cargo run
+RUST_LOG=debug cargo run --locked
 ```
 
 ### Code Style
