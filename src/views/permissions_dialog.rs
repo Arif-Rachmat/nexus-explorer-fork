@@ -433,45 +433,43 @@ impl PermissionsDialog {
                             )),
                     ),
             )
-            .when(perms.has_special_bits() || true, |el| {
-                el.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .mt_2()
-                        .pt_2()
-                        .border_t_1()
-                        .border_color(rgb(0x374151))
-                        .child(
-                            div()
-                                .text_color(rgb(0x9CA3AF))
-                                .text_size(px(12.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("Special Permissions"),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .gap_4()
-                                .child(Self::render_permission_checkbox(
-                                    "Set User ID",
-                                    perms.special.setuid,
-                                    PermissionsDialogAction::SetuidChanged,
-                                ))
-                                .child(Self::render_permission_checkbox(
-                                    "Set Group ID",
-                                    perms.special.setgid,
-                                    PermissionsDialogAction::SetgidChanged,
-                                ))
-                                .child(Self::render_permission_checkbox(
-                                    "Sticky Bit",
-                                    perms.special.sticky,
-                                    PermissionsDialogAction::StickyChanged,
-                                )),
-                        ),
-                )
-            })
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .mt_2()
+                    .pt_2()
+                    .border_t_1()
+                    .border_color(rgb(0x374151))
+                    .child(
+                        div()
+                            .text_color(rgb(0x9CA3AF))
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Special Permissions"),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .gap_4()
+                            .child(Self::render_permission_checkbox(
+                                "Set User ID",
+                                perms.special.setuid,
+                                PermissionsDialogAction::SetuidChanged,
+                            ))
+                            .child(Self::render_permission_checkbox(
+                                "Set Group ID",
+                                perms.special.setgid,
+                                PermissionsDialogAction::SetgidChanged,
+                            ))
+                            .child(Self::render_permission_checkbox(
+                                "Sticky Bit",
+                                perms.special.sticky,
+                                PermissionsDialogAction::StickyChanged,
+                            )),
+                    ),
+            )
             .child(
                 div()
                     .flex()
