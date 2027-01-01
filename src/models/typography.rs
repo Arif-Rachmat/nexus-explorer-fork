@@ -363,38 +363,45 @@ mod tests {
 
     #[test]
     fn test_size_hierarchy() {
-        assert!(SIZE_MICRO < SIZE_XS);
-        assert!(SIZE_XS < SIZE_SM);
-        assert!(SIZE_SM < SIZE_BASE);
-        assert!(SIZE_BASE < SIZE_LG);
-        assert!(SIZE_LG < SIZE_XL);
-        assert!(SIZE_XL < SIZE_2XL);
-        assert!(SIZE_2XL < SIZE_3XL);
-        assert!(SIZE_3XL < SIZE_DISPLAY);
+        assert!([
+            SIZE_MICRO,
+            SIZE_XS,
+            SIZE_SM,
+            SIZE_BASE,
+            SIZE_LG,
+            SIZE_XL,
+            SIZE_2XL,
+            SIZE_3XL,
+            SIZE_DISPLAY
+        ]
+        .windows(2)
+        .all(|pair| pair[0] < pair[1]));
     }
 
     #[test]
     fn test_weight_hierarchy() {
-        assert!(WEIGHT_THIN < WEIGHT_LIGHT);
-        assert!(WEIGHT_LIGHT < WEIGHT_REGULAR);
-        assert!(WEIGHT_REGULAR < WEIGHT_MEDIUM);
-        assert!(WEIGHT_MEDIUM < WEIGHT_SEMIBOLD);
-        assert!(WEIGHT_SEMIBOLD < WEIGHT_BOLD);
-        assert!(WEIGHT_BOLD < WEIGHT_EXTRABOLD);
-        assert!(WEIGHT_EXTRABOLD < WEIGHT_BLACK);
+        assert!([
+            WEIGHT_THIN,
+            WEIGHT_LIGHT,
+            WEIGHT_REGULAR,
+            WEIGHT_MEDIUM,
+            WEIGHT_SEMIBOLD,
+            WEIGHT_BOLD,
+            WEIGHT_EXTRABOLD,
+            WEIGHT_BLACK
+        ]
+        .windows(2)
+        .all(|pair| pair[0] < pair[1]));
     }
 
     #[test]
     fn test_spacing_hierarchy() {
-        assert!(SPACE_0 < SPACE_1);
-        assert!(SPACE_1 < SPACE_2);
-        assert!(SPACE_2 < SPACE_3);
-        assert!(SPACE_3 < SPACE_4);
-        assert!(SPACE_4 < SPACE_5);
-        assert!(SPACE_5 < SPACE_6);
-        assert!(SPACE_6 < SPACE_8);
-        assert!(SPACE_8 < SPACE_12);
-        assert!(SPACE_12 < SPACE_16);
+        assert!([
+            SPACE_0, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6, SPACE_8, SPACE_12,
+            SPACE_16
+        ]
+        .windows(2)
+        .all(|pair| pair[0] < pair[1]));
     }
 
     #[test]
