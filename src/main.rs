@@ -1,8 +1,4 @@
-mod app;
-mod io;
-mod models;
-mod utils;
-mod views;
+use file_explorer::{app, models};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,7 +10,6 @@ use tokio::runtime::Runtime;
 
 use app::Workspace;
 use models::{open_with, GlobalSettings, IconCache, IconKey};
-#[cfg(not(test))]
 use models::WindowManager;
 
 struct Assets {

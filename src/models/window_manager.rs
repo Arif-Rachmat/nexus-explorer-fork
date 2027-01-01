@@ -5,7 +5,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use gpui::{px, size, App, Bounds, Global, Pixels, WindowBounds, WindowHandle, WindowOptions};
 use serde::{Deserialize, Serialize};
 
-#[cfg(not(test))]
 use crate::app::Workspace;
 
 static NEXT_WINDOW_ID: AtomicU64 = AtomicU64::new(1);
@@ -68,7 +67,6 @@ impl WindowBoundsState {
     }
 }
 
-#[cfg(not(test))]
 
 pub struct WindowManager {
 
@@ -84,7 +82,6 @@ pub struct WindowManager {
     cascade_offset: f32,
 }
 
-#[cfg(not(test))]
 impl WindowManager {
     pub fn new() -> Self {
         Self {
@@ -259,7 +256,6 @@ impl Default for WindowManager {
     }
 }
 
-#[cfg(not(test))]
 impl Global for WindowManager {}
 
 
@@ -269,7 +265,6 @@ pub struct WindowManagerState {
     pub active_window_index: Option<usize>,
 }
 
-#[cfg(not(test))]
 impl WindowManager {
 
     pub fn save_state(&self) -> std::io::Result<()> {
