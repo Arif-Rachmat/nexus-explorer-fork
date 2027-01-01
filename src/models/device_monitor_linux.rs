@@ -1391,13 +1391,14 @@ fn get_parent_block_device(device: &str) -> String {
     let device = device.trim_start_matches("/dev/");
     
     if device.starts_with("nvme") {
-        if let Some(pos) = device.rfind('p') {
-            if device[pos + 1..].chars().all(|c| c.is_ascii_digit()) {
-                return format!("/dev/{}", &device[..pos]);
-            }
-        }
+        // The namespace number belongs to the disk. Only p<digits> is a partition.
+        let disk = device
+            .rsplit_once('p')
+            .filter(|(_, part)| !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()))
+            .map_or(device, |(disk, _)| disk);
+        return format!("/dev/{disk}");
     }
-    
+
     let base = device.trim_end_matches(char::is_numeric);
     format!("/dev/{}", base)
 }

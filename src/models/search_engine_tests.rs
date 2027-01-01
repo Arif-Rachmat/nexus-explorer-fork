@@ -1,11 +1,16 @@
 use super::*;
 use proptest::prelude::*;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
-
-
-
-
+// Matching starts on tick. Sleeping before the first tick cannot ensure readiness.
+fn settled_snapshot(engine: &mut SearchEngine) -> SearchSnapshot {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while engine.nucleo.tick(10).running {
+        assert!(Instant::now() < deadline, "search did not settle");
+    }
+    engine.snapshot()
+}
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
@@ -20,11 +25,6 @@ proptest! {
         prop_assert_eq!(engine.is_active(), !pattern.is_empty());
     }
 }
-
-
-
-
-
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
@@ -44,23 +44,14 @@ proptest! {
 
         engine.inject(path.clone());
 
-        std::thread::sleep(std::time::Duration::from_millis(50));
-
         engine.set_pattern(&filename);
 
-        std::thread::sleep(std::time::Duration::from_millis(50));
-
-        let snapshot = engine.snapshot();
+        let snapshot = settled_snapshot(&mut engine);
 
         let found = snapshot.matches.iter().any(|m| m.path == path);
         prop_assert!(found, "Injected path {:?} not found in search results for pattern '{}'", path, filename);
     }
 }
-
-
-
-
-
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
@@ -74,15 +65,12 @@ proptest! {
         let path = PathBuf::from(format!("/test/{}", filename));
         engine.inject(path.clone());
 
-        std::thread::sleep(std::time::Duration::from_millis(50));
-
         let search_pattern = &filename[0..3.min(filename.len())];
         engine.set_pattern(search_pattern);
 
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        let snapshot = settled_snapshot(&mut engine);
 
-        let snapshot = engine.snapshot();
-
+        prop_assert!(!snapshot.matches.is_empty());
         for matched_item in &snapshot.matches {
             let path_str = matched_item.path.to_string_lossy();
             let path_len = path_str.len();
@@ -155,24 +143,11 @@ mod unit_tests {
         engine.inject(PathBuf::from("/home/user/downloads/image.png"));
         engine.inject(PathBuf::from("/home/user/documents/notes.txt"));
 
-        std::thread::sleep(std::time::Duration::from_millis(50));
-
         engine.set_pattern("report");
 
-        let mut found = false;
-        for _ in 0..20 {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            let snapshot = engine.snapshot();
-            if !snapshot.is_empty() {
-                found = true;
-                break;
-            }
-        }
-
-        assert!(
-            found,
-            "Expected to find matches for 'report' within timeout"
-        );
+        let snapshot = settled_snapshot(&mut engine);
+        assert_eq!(snapshot.len(), 1);
+        assert!(snapshot.matches[0].path.ends_with("report.txt"));
     }
 
     #[test]
