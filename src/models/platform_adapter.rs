@@ -1394,7 +1394,16 @@ impl PlatformAdapter for LinuxAdapter {
     }
 
     fn get_smart_data(&self, device_id: DeviceId) -> PlatformResult<Option<SmartData>> {
-        Ok(None)
+        let path = self
+            .devices_cache
+            .lock()
+            .map_err(|err| std::io::Error::other(err.to_string()))?
+            .iter()
+            .find(|device| device.id == device_id)
+            .ok_or(PlatformError::DeviceNotFound(device_id))?
+            .path
+            .clone();
+        Ok(super::device_monitor_linux::smart_for_mount(&path))
     }
 
     fn mount_image(&self, path: &Path) -> PlatformResult<PathBuf> {
