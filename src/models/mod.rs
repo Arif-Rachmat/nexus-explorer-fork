@@ -28,6 +28,7 @@ mod smart_folders;
 mod tabs;
 mod tags;
 mod terminal;
+pub(crate) mod terminal_engine;
 mod theme;
 mod trash;
 mod types;

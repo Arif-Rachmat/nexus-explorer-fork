@@ -38,6 +38,7 @@ dirs = "5.0"
 lazy_static = "1.5"
 trash = "5.1"
 portable-pty = "=0.8.1"
+alacritty_terminal = { version = "=0.25.1", default-features = false }
 chrono = "0.4"
 libc = "0.2"
 zip = "2.2"
