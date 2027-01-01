@@ -41,6 +41,7 @@ pub struct TerminalView {
     is_selecting: bool,
     pty: Option<PtyService>,
     focus_handle: FocusHandle,
+    action_focus: FocusHandle,
     status: Status,
     focus_on_render: bool,
     error: Option<String>,
@@ -84,6 +85,7 @@ impl TerminalView {
             is_selecting: false,
             pty: None,
             focus_handle: cx.focus_handle(),
+            action_focus: cx.focus_handle(),
             status: Status::Created,
             focus_on_render: false,
             error: None,
@@ -244,11 +246,37 @@ impl TerminalView {
         self.engine.resize(size);
     }
 
+    fn activate_shell_action(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pty.take().is_some() {
+            self.status = Status::Stopping;
+        } else {
+            self.start(cx);
+        }
+        window.focus(&self.focus_handle);
+        cx.notify();
+    }
+
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let stroke = &event.keystroke;
         let key = stroke.key.as_str();
         let mods = stroke.modifiers;
+        if self.action_focus.is_focused(window) {
+            match key {
+                "enter" | "space" if !event.is_held => self.activate_shell_action(window, cx),
+                "escape" | "tab" | "f6" => {
+                    window.focus(&self.focus_handle);
+                    cx.notify();
+                }
+                _ => {}
+            }
+            return;
+        }
+        if key == "f6" && mods.control && mods.shift && !event.is_held {
+            window.focus(&self.action_focus);
+            cx.notify();
+            return;
+        }
         let copy_paste = mods.platform || (mods.control && mods.shift);
         if copy_paste && key.eq_ignore_ascii_case("c") {
             if let Some(text) = self.engine.term.selection_to_string() {
@@ -659,6 +687,13 @@ impl Render for TerminalView {
                     .child(
                         div()
                             .id("shell-action")
+                            .track_focus(&self.action_focus)
+                            .border_1()
+                            .border_color(if self.action_focus.is_focused(window) {
+                                theme.accent_primary
+                            } else {
+                                theme.bg_tertiary
+                            })
                             .cursor_pointer()
                             .text_sm()
                             .text_color(theme.accent_primary)
@@ -668,13 +703,7 @@ impl Render for TerminalView {
                                 _ => "Restart",
                             })
                             .on_click(cx.listener(|view, _, window, cx| {
-                                if view.pty.take().is_some() {
-                                    view.status = Status::Stopping;
-                                } else {
-                                    view.start(cx);
-                                }
-                                window.focus(&view.focus_handle);
-                                cx.notify();
+                                view.activate_shell_action(window, cx);
                             })),
                     ),
             )
