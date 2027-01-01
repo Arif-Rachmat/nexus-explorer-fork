@@ -603,6 +603,7 @@ fn seven_zip_preserves_relative_names_and_continues_after_skip() {
     let entries = manager.list_contents(&archive).unwrap();
     let files: Vec<_> = entries.iter().filter(|e| !e.is_dir).collect();
     assert_eq!(files.len(), 2);
+    assert!(files.iter().all(|entry| !entry.is_encrypted));
     create_test_file(&destination, &files[0].path, b"keep");
     let options = ExtractOptions {
         destination: destination.clone(),

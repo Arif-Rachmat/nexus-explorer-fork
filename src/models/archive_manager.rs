@@ -167,7 +167,16 @@ fn extraction_path(root: &Path, name: &Path) -> io::Result<PathBuf> {
     for part in name.components() {
         match part {
             Component::CurDir => continue,
-            Component::Normal(segment) => path.push(segment),
+            Component::Normal(segment) => {
+                #[cfg(windows)]
+                if segment.to_string_lossy().contains(':') {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "Drive prefix or stream in entry",
+                    ));
+                }
+                path.push(segment);
+            }
             _ => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -187,6 +196,38 @@ fn extraction_path(root: &Path, name: &Path) -> io::Result<PathBuf> {
         }
     }
     Ok(path)
+}
+
+// Publish only after the decoder reaches EOF. A failed read must leave
+// the previous file intact, including when it has other hard links.
+fn publish_file(reader: &mut dyn Read, path: &Path, overwrite: OverwriteMode) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
+    let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+    io::copy(reader, &mut staged)?;
+    staged.flush()?;
+    if overwrite == OverwriteMode::Skip {
+        staged.persist_noclobber(path)?;
+    } else {
+        staged.persist(path)?;
+    }
+    Ok(())
+}
+
+fn seven_zip_time(entry: &sevenz_rust::SevenZArchiveEntry) -> Option<SystemTime> {
+    if !entry.has_last_modified_date {
+        return None;
+    }
+    let seconds = entry.last_modified_date.to_unix_time();
+    let duration = std::time::Duration::from_secs(seconds.unsigned_abs());
+    if seconds < 0 {
+        SystemTime::UNIX_EPOCH.checked_sub(duration)
+    } else {
+        SystemTime::UNIX_EPOCH.checked_add(duration)
+    }
 }
 
 pub struct ArchiveManager {
@@ -297,22 +338,36 @@ impl ArchiveManager {
     }
 
     fn list_7z_contents(&self, archive_path: &Path) -> Result<Vec<ArchiveEntry>, ArchiveError> {
-        let mut entries = Vec::new();
-
-        sevenz_rust::decompress_file_with_extract_fn(archive_path, ".", |entry, _, _| {
-            entries.push(ArchiveEntry {
-                path: entry.name().to_string(),
-                is_dir: entry.is_directory(),
-                size: entry.size(),
-                compressed_size: entry.compressed_size,
-                modified: None,
-                is_encrypted: entry.has_stream() && entry.compressed_size > 0,
-            });
-            Ok(false)
-        })
-        .map_err(|e| ArchiveError::InvalidArchive(e.to_string()))?;
-
-        Ok(entries)
+        let archive = sevenz_rust::Archive::open(archive_path)
+            .map_err(|e| ArchiveError::InvalidArchive(e.to_string()))?;
+        Ok(archive
+            .files
+            .iter()
+            .enumerate()
+            .map(|(i, entry)| {
+                let encrypted = archive
+                    .stream_map
+                    .file_folder_index
+                    .get(i)
+                    .copied()
+                    .flatten()
+                    .and_then(|index| archive.folders.get(index))
+                    .is_some_and(|folder| {
+                        folder.coders.iter().any(|coder| {
+                            coder.decompression_method_id()
+                                == sevenz_rust::SevenZMethod::ID_AES256SHA256
+                        })
+                    });
+                ArchiveEntry {
+                    path: entry.name().to_string(),
+                    is_dir: entry.is_directory(),
+                    size: entry.size(),
+                    compressed_size: entry.compressed_size,
+                    modified: seven_zip_time(entry),
+                    is_encrypted: encrypted,
+                }
+            })
+            .collect())
     }
 
     pub fn get_total_uncompressed_size(&self, entries: &[ArchiveEntry]) -> u64 {
@@ -643,12 +698,7 @@ impl ArchiveManager {
             if file.is_dir() {
                 fs::create_dir_all(&out_path)?;
             } else {
-                if let Some(parent) = out_path.parent() {
-                    fs::create_dir_all(parent)?;
-                }
-
-                let mut out_file = File::create(&out_path)?;
-                io::copy(&mut file, &mut out_file)?;
+                publish_file(&mut file, &out_path, options.overwrite)?;
             }
 
             bytes_extracted += file.size();
@@ -778,7 +828,16 @@ impl ArchiveManager {
                 progress_callback(progress.clone());
 
                 let out_path = extraction_path(&options.destination, Path::new(file_name))?;
-                if out_path.exists() && options.overwrite == OverwriteMode::Skip {
+                let skip = match options.overwrite {
+                    OverwriteMode::Replace => false,
+                    OverwriteMode::Skip => out_path.try_exists()?,
+                    OverwriteMode::ReplaceIfNewer if out_path.try_exists()? => {
+                        let existing = fs::metadata(&out_path)?.modified()?;
+                        seven_zip_time(entry).is_none_or(|modified| modified <= existing)
+                    }
+                    OverwriteMode::ReplaceIfNewer => false,
+                };
+                if skip {
                     io::copy(reader, &mut io::sink())?;
                     bytes_extracted += entry.size();
                     current_index += 1;
@@ -788,12 +847,7 @@ impl ArchiveManager {
                 if entry.is_directory() {
                     fs::create_dir_all(&out_path)?;
                 } else {
-                    if let Some(parent) = out_path.parent() {
-                        fs::create_dir_all(parent)?;
-                    }
-
-                    let mut out_file = File::create(&out_path)?;
-                    io::copy(reader, &mut out_file)?;
+                    publish_file(reader, &out_path, options.overwrite)?;
                 }
 
                 bytes_extracted += entry.size();
@@ -839,13 +893,7 @@ impl ArchiveManager {
 
         let mut zip_file = archive.by_name(file_path)?;
 
-        if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent)?;
-        }
-
-        let mut out_file = File::create(destination)?;
-        io::copy(&mut zip_file, &mut out_file)?;
-
+        publish_file(&mut zip_file, destination, OverwriteMode::Replace)?;
         Ok(())
     }
 }
@@ -862,6 +910,10 @@ mod path_tests {
             extraction_path(root, Path::new("./a/b")).unwrap(),
             root.join("a/b")
         );
+        #[cfg(windows)]
+        for name in ["folder/C:/other", "file:stream"] {
+            assert!(extraction_path(root, Path::new(name)).is_err());
+        }
         for name in ["../other", "a/../../other", "/other"] {
             assert!(extraction_path(root, Path::new(name)).is_err());
         }
@@ -871,4 +923,21 @@ mod path_tests {
             assert!(extraction_path(root, Path::new("link/file")).is_err());
         }
     }
+}
+
+#[test]
+fn failed_decode_keeps_previous_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("original");
+    fs::write(&path, b"original").unwrap();
+    struct Failed;
+    impl Read for Failed {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::new(io::ErrorKind::InvalidData, "decode failed"))
+        }
+    }
+    let mut stream = b"partial".as_slice().chain(Failed);
+    assert!(publish_file(&mut stream, &path, OverwriteMode::Replace).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"original");
+    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
 }
