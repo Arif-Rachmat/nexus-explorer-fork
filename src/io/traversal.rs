@@ -7,14 +7,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{FileEntry, FileSystemError, Result};
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SortOrder {
     #[default]
     Ascending,
     Descending,
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SortKey {
@@ -23,7 +21,6 @@ pub enum SortKey {
     Size,
     Date,
 }
-
 
 #[derive(Debug, Clone)]
 pub struct TraversalConfig {
@@ -43,10 +40,6 @@ impl Default for TraversalConfig {
         }
     }
 }
-
-
-
-
 
 pub fn traverse_directory(
     path: &Path,
@@ -94,7 +87,6 @@ pub fn traverse_directory(
     Ok(count)
 }
 
-
 fn build_walk_dir(path: &Path, config: &TraversalConfig) -> WalkDirGeneric<((), ())> {
     let mut walk_dir = WalkDir::new(path)
         .parallelism(jwalk::Parallelism::RayonNewPool(num_cpus()))
@@ -109,13 +101,11 @@ fn build_walk_dir(path: &Path, config: &TraversalConfig) -> WalkDirGeneric<((), 
     walk_dir
 }
 
-
 fn num_cpus() -> usize {
     std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(4)
 }
-
 
 fn dir_entry_to_file_entry(entry: &jwalk::DirEntry<((), ())>) -> Option<FileEntry> {
     let path = entry.path();
@@ -133,11 +123,21 @@ fn dir_entry_to_file_entry(entry: &jwalk::DirEntry<((), ())>) -> Option<FileEntr
             let target_meta = std::fs::metadata(&path).ok()?;
             (
                 target_meta.is_dir(),
-                if target_meta.is_dir() { 0 } else { target_meta.len() },
+                if target_meta.is_dir() {
+                    0
+                } else {
+                    target_meta.len()
+                },
                 target_meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
             )
         } else {
-            (false, 0, symlink_metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH))
+            (
+                false,
+                0,
+                symlink_metadata
+                    .modified()
+                    .unwrap_or(SystemTime::UNIX_EPOCH),
+            )
         };
 
         let mut file_entry = FileEntry::new(name, path, is_dir, size, modified);
@@ -158,21 +158,17 @@ fn dir_entry_to_file_entry(entry: &jwalk::DirEntry<((), ())>) -> Option<FileEntr
     }
 }
 
-
 fn is_hidden(name: &str) -> bool {
     name.starts_with('.')
 }
 
-
 pub fn sort_entries(entries: &mut [FileEntry], sort_key: SortKey, sort_order: SortOrder) {
     match (sort_key, sort_order) {
         (SortKey::Name, SortOrder::Ascending) => {
-            entries.sort_by(|a, b| {
-                match (a.is_dir, b.is_dir) {
-                    (true, false) => std::cmp::Ordering::Less,
-                    (false, true) => std::cmp::Ordering::Greater,
-                    _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-                }
+            entries.sort_by(|a, b| match (a.is_dir, b.is_dir) {
+                (true, false) => std::cmp::Ordering::Less,
+                (false, true) => std::cmp::Ordering::Greater,
+                _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
             });
         }
         (SortKey::Name, SortOrder::Descending) => {
@@ -212,11 +208,6 @@ pub fn sort_entries(entries: &mut [FileEntry], sort_key: SortKey, sort_order: So
         }
     }
 }
-
-
-
-
-
 
 pub fn traverse_directory_sorted(
     path: &Path,
@@ -269,8 +260,6 @@ pub fn traverse_directory_sorted(
     Ok(count)
 }
 
-
-
 pub fn spawn_traversal(
     path: PathBuf,
     config: TraversalConfig,
@@ -284,8 +273,6 @@ pub fn spawn_traversal(
 
     (receiver, handle)
 }
-
-
 
 pub fn spawn_sorted_traversal(
     path: PathBuf,
@@ -471,7 +458,6 @@ mod tests {
         assert_eq!(entries[2].name, "file_b.txt");
         assert_eq!(entries[3].name, "file_a.txt");
     }
-
 
     fn is_sorted(entries: &[FileEntry], sort_key: SortKey, sort_order: SortOrder) -> bool {
         if entries.len() <= 1 {

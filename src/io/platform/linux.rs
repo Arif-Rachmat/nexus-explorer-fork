@@ -26,7 +26,6 @@ impl PlatformFs for LinuxPlatform {
     }
 }
 
-
 pub struct LinuxWatcher {
     watcher: Option<RecommendedWatcher>,
     event_rx: Option<Receiver<notify::Result<Event>>>,

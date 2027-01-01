@@ -5,10 +5,8 @@ use std::time::SystemTime;
 #[cfg(target_os = "macos")]
 use std::process::Command;
 
-
 #[derive(Debug, Clone)]
 pub struct TrashEntry {
-
     pub name: String,
 
     pub original_path: PathBuf,
@@ -22,20 +20,16 @@ pub struct TrashEntry {
     pub trash_id: TrashId,
 }
 
-
 #[derive(Debug, Clone)]
 pub enum TrashId {
-
     Path(PathBuf),
 
     #[cfg(target_os = "windows")]
     Windows(String),
 }
 
-
 #[derive(Debug, Clone)]
 pub enum TrashError {
-
     NotFound(String),
 
     OriginalLocationMissing(PathBuf),
@@ -63,16 +57,13 @@ impl std::fmt::Display for TrashError {
 
 impl std::error::Error for TrashError {}
 
-
 pub struct TrashManager {
-
     entries: Vec<TrashEntry>,
 
     total_size: u64,
 }
 
 impl TrashManager {
-
     pub fn new() -> Self {
         Self {
             entries: Vec::new(),
@@ -80,32 +71,26 @@ impl TrashManager {
         }
     }
 
-
     pub fn refresh(&mut self) {
         self.entries = list_trash_entries();
         self.total_size = self.entries.iter().map(|e| e.size).sum();
     }
 
-
     pub fn entries(&self) -> &[TrashEntry] {
         &self.entries
     }
-
 
     pub fn total_size(&self) -> u64 {
         self.total_size
     }
 
-
     pub fn item_count(&self) -> usize {
         self.entries.len()
     }
 
-
     pub fn is_large(&self) -> bool {
         self.total_size > 1024 * 1024 * 1024
     }
-
 
     pub fn restore(&mut self, entry: &TrashEntry) -> Result<PathBuf, TrashError> {
         let result = restore_from_trash(entry)?;
@@ -113,13 +98,11 @@ impl TrashManager {
         Ok(result)
     }
 
-
     pub fn delete_permanently(&mut self, entry: &TrashEntry) -> Result<(), TrashError> {
         delete_from_trash(entry)?;
         self.refresh();
         Ok(())
     }
-
 
     pub fn empty(&mut self) -> Result<(), TrashError> {
         empty_trash_internal()?;
@@ -127,7 +110,6 @@ impl TrashManager {
         self.total_size = 0;
         Ok(())
     }
-
 
     pub fn move_to_trash(&mut self, path: &PathBuf) -> Result<(), TrashError> {
         trash::delete(path).map_err(|e| TrashError::IoError(e.to_string()))?;
@@ -141,7 +123,6 @@ impl Default for TrashManager {
         Self::new()
     }
 }
-
 
 pub fn list_trash_entries() -> Vec<TrashEntry> {
     #[cfg(target_os = "macos")]
@@ -167,22 +148,22 @@ pub fn list_trash_entries() -> Vec<TrashEntry> {
 
 #[cfg(target_os = "macos")]
 fn list_trash_entries_macos() -> Vec<TrashEntry> {
-    
     let mut entries = Vec::new();
     let trash_path = get_trash_path();
-    
+
     if let Ok(dir_entries) = std::fs::read_dir(&trash_path) {
         for entry in dir_entries.filter_map(|e| e.ok()) {
             let path = entry.path();
-            let name = path.file_name()
+            let name = path
+                .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("")
                 .to_string();
-            
+
             if name.is_empty() || name.starts_with('.') {
                 continue;
             }
-            
+
             let metadata = std::fs::metadata(&path).ok();
             let is_dir = metadata.as_ref().map(|m| m.is_dir()).unwrap_or(false);
             let size = if is_dir {
@@ -190,16 +171,16 @@ fn list_trash_entries_macos() -> Vec<TrashEntry> {
             } else {
                 metadata.as_ref().map(|m| m.len()).unwrap_or(0)
             };
-            
+
             let deletion_date = metadata
                 .as_ref()
                 .and_then(|m| m.modified().ok())
                 .unwrap_or(SystemTime::now());
-            
+
             let original_path = dirs::home_dir()
                 .unwrap_or_else(|| PathBuf::from("/"))
                 .join(&name);
-            
+
             entries.push(TrashEntry {
                 name,
                 original_path,
@@ -210,7 +191,7 @@ fn list_trash_entries_macos() -> Vec<TrashEntry> {
             });
         }
     }
-    
+
     entries.sort_by(|a, b| b.deletion_date.cmp(&a.deletion_date));
     entries
 }
@@ -218,33 +199,31 @@ fn list_trash_entries_macos() -> Vec<TrashEntry> {
 #[cfg(target_os = "linux")]
 fn list_trash_entries_linux() -> Vec<TrashEntry> {
     use std::time::{Duration, UNIX_EPOCH};
-    
+
     let mut entries = Vec::new();
-    
+
     if let Ok(items) = trash::os_limited::list() {
         for item in items {
             let name = item.name.to_string_lossy().to_string();
             let original_path = item.original_parent.join(&item.name);
             let item_path = PathBuf::from(&item.id);
-            
+
             let is_dir = std::fs::metadata(&item_path)
                 .map(|m| m.is_dir())
                 .unwrap_or(false);
-            
+
             let size = if is_dir {
                 calculate_dir_size(&item_path)
             } else {
-                std::fs::metadata(&item_path)
-                    .map(|m| m.len())
-                    .unwrap_or(0)
+                std::fs::metadata(&item_path).map(|m| m.len()).unwrap_or(0)
             };
-            
+
             let deletion_date = if item.time_deleted >= 0 {
                 UNIX_EPOCH + Duration::from_secs(item.time_deleted as u64)
             } else {
                 SystemTime::now()
             };
-            
+
             entries.push(TrashEntry {
                 name,
                 original_path,
@@ -255,7 +234,7 @@ fn list_trash_entries_linux() -> Vec<TrashEntry> {
             });
         }
     }
-    
+
     entries.sort_by(|a, b| b.deletion_date.cmp(&a.deletion_date));
     entries
 }
@@ -263,33 +242,31 @@ fn list_trash_entries_linux() -> Vec<TrashEntry> {
 #[cfg(target_os = "windows")]
 fn list_trash_entries_windows() -> Vec<TrashEntry> {
     use std::time::{Duration, UNIX_EPOCH};
-    
+
     let mut entries = Vec::new();
-    
+
     if let Ok(items) = trash::os_limited::list() {
         for item in items {
             let name = item.name.to_string_lossy().to_string();
             let original_path = item.original_parent.join(&item.name);
             let item_path = PathBuf::from(&item.id);
-            
+
             let is_dir = std::fs::metadata(&item_path)
                 .map(|m| m.is_dir())
                 .unwrap_or(false);
-            
+
             let size = if is_dir {
                 calculate_dir_size(&item_path)
             } else {
-                std::fs::metadata(&item_path)
-                    .map(|m| m.len())
-                    .unwrap_or(0)
+                std::fs::metadata(&item_path).map(|m| m.len()).unwrap_or(0)
             };
-            
+
             let deletion_date = if item.time_deleted >= 0 {
                 UNIX_EPOCH + Duration::from_secs(item.time_deleted as u64)
             } else {
                 SystemTime::now()
             };
-            
+
             entries.push(TrashEntry {
                 name: name.clone(),
                 original_path,
@@ -300,11 +277,10 @@ fn list_trash_entries_windows() -> Vec<TrashEntry> {
             });
         }
     }
-    
+
     entries.sort_by(|a, b| b.deletion_date.cmp(&a.deletion_date));
     entries
 }
-
 
 pub fn calculate_dir_size(path: &PathBuf) -> u64 {
     let mut size = 0u64;
@@ -321,7 +297,6 @@ pub fn calculate_dir_size(path: &PathBuf) -> u64 {
     size
 }
 
-
 pub fn restore_from_trash(entry: &TrashEntry) -> Result<PathBuf, TrashError> {
     if let Some(parent) = entry.original_path.parent() {
         if !parent.exists() {
@@ -329,14 +304,14 @@ pub fn restore_from_trash(entry: &TrashEntry) -> Result<PathBuf, TrashError> {
                 .map_err(|e| TrashError::IoError(format!("Failed to create directory: {}", e)))?;
         }
     }
-    
+
     if entry.original_path.exists() {
         return Err(TrashError::IoError(format!(
             "File already exists at: {}",
             entry.original_path.display()
         )));
     }
-    
+
     match &entry.trash_id {
         TrashId::Path(trash_path) => {
             std::fs::rename(trash_path, &entry.original_path)
@@ -354,10 +329,9 @@ pub fn restore_from_trash(entry: &TrashEntry) -> Result<PathBuf, TrashError> {
             }
         }
     }
-    
+
     Ok(entry.original_path.clone())
 }
-
 
 fn delete_from_trash(entry: &TrashEntry) -> Result<(), TrashError> {
     match &entry.trash_id {
@@ -384,7 +358,6 @@ fn delete_from_trash(entry: &TrashEntry) -> Result<(), TrashError> {
     }
     Ok(())
 }
-
 
 fn empty_trash_internal() -> Result<(), TrashError> {
     #[cfg(target_os = "macos")]
@@ -464,7 +437,6 @@ fn empty_trash_internal() -> Result<(), TrashError> {
         ))
     }
 }
-
 
 pub fn list_trash_items() -> Vec<FileEntry> {
     #[cfg(target_os = "macos")]
@@ -696,7 +668,6 @@ fn create_entry_from_path(path: &PathBuf) -> Option<FileEntry> {
     })
 }
 
-
 pub fn get_trash_path() -> PathBuf {
     #[cfg(target_os = "macos")]
     {
@@ -724,12 +695,10 @@ pub fn get_trash_path() -> PathBuf {
     }
 }
 
-
 pub fn is_trash_path(path: &PathBuf) -> bool {
     let trash_path = get_trash_path();
     path == &trash_path
 }
-
 
 pub fn empty_trash() -> Result<(), String> {
     #[cfg(target_os = "macos")]

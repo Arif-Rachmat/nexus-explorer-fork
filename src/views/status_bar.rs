@@ -7,7 +7,6 @@ use gpui::{
 
 use crate::models::{theme_colors, FileEntry, ViewMode};
 
-
 #[derive(Debug, Clone)]
 pub struct StatusBarState {
     pub total_items: usize,
@@ -38,7 +37,6 @@ impl StatusBarState {
         Self::default()
     }
 
-
     pub fn update_from_entries(&mut self, entries: &[FileEntry], selected_indices: &[usize]) {
         self.total_items = entries.len();
         self.selected_count = selected_indices.len();
@@ -48,7 +46,6 @@ impl StatusBarState {
             .map(|e| e.size)
             .sum();
     }
-
 
     pub fn update_from_file_list(&mut self, entries: &[FileEntry], selected_index: Option<usize>) {
         self.total_items = entries.len();
@@ -60,7 +57,6 @@ impl StatusBarState {
             self.selected_size = 0;
         }
     }
-
 
     pub fn detect_git_branch(&mut self, path: &Path) {
         self.git_branch = detect_git_branch(path);
@@ -78,7 +74,6 @@ impl StatusBarState {
         self.is_loading = is_loading;
     }
 }
-
 
 pub fn detect_git_branch(path: &Path) -> Option<String> {
     let mut current = Some(path);
@@ -117,7 +112,6 @@ pub fn detect_git_branch(path: &Path) -> Option<String> {
     None
 }
 
-
 pub fn format_size(size: u64) -> String {
     const KB: u64 = 1024;
     const MB: u64 = KB * 1024;
@@ -137,13 +131,11 @@ pub fn format_size(size: u64) -> String {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum StatusBarAction {
     ToggleTerminal,
     ToggleViewMode,
 }
-
 
 pub struct StatusBarView {
     state: StatusBarState,
@@ -168,17 +160,14 @@ impl StatusBarView {
         &mut self.state
     }
 
-
     pub fn take_pending_action(&mut self) -> Option<StatusBarAction> {
         self.pending_action.take()
     }
-
 
     pub fn update_state(&mut self, state: StatusBarState, cx: &mut Context<Self>) {
         self.state = state;
         cx.notify();
     }
-
 
     pub fn update_from_entries(
         &mut self,
@@ -190,18 +179,15 @@ impl StatusBarView {
         cx.notify();
     }
 
-
     pub fn set_current_directory(&mut self, path: &Path, cx: &mut Context<Self>) {
         self.state.detect_git_branch(path);
         cx.notify();
     }
 
-
     pub fn set_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
         self.state.set_view_mode(mode);
         cx.notify();
     }
-
 
     pub fn set_terminal_open(&mut self, is_open: bool, cx: &mut Context<Self>) {
         self.state.set_terminal_open(is_open);
@@ -524,7 +510,6 @@ mod tests {
         let _ = branch;
     }
 
-
     fn arb_file_entry() -> impl Strategy<Value = FileEntry> {
         ("[a-zA-Z0-9_]{1,20}", prop::bool::ANY, 0u64..10_000_000_000).prop_map(
             |(name, is_dir, size)| {
@@ -533,7 +518,6 @@ mod tests {
             },
         )
     }
-
 
     fn arb_entries() -> impl Strategy<Value = Vec<FileEntry>> {
         prop::collection::vec(arb_file_entry(), 0..100)

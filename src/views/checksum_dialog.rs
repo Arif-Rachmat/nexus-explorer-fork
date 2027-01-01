@@ -1,9 +1,8 @@
 use crate::models::{
-    HashAlgorithm, HashComparisonResult, HashProgress, HashResult,
-    calculate_file_hash, compare_hashes, detect_algorithm,
+    calculate_file_hash, compare_hashes, detect_algorithm, HashAlgorithm, HashComparisonResult,
+    HashProgress, HashResult,
 };
 use std::path::PathBuf;
-
 
 #[derive(Clone, PartialEq)]
 pub enum ChecksumDialogAction {
@@ -14,7 +13,6 @@ pub enum ChecksumDialogAction {
     CopyHash,
     Close,
 }
-
 
 pub struct ChecksumDialog {
     file_path: PathBuf,
@@ -37,10 +35,8 @@ impl ChecksumDialog {
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| "Unknown".to_string());
-        
-        let file_size = std::fs::metadata(&file_path)
-            .map(|m| m.len())
-            .unwrap_or(0);
+
+        let file_size = std::fs::metadata(&file_path).map(|m| m.len()).unwrap_or(0);
 
         Self {
             file_path,
@@ -74,14 +70,12 @@ impl ChecksumDialog {
         self
     }
 
-
     pub fn set_algorithm(&mut self, algorithm: HashAlgorithm) {
         self.selected_algorithm = algorithm;
         self.calculated_hash = None;
         self.comparison_result = None;
         self.error_message = None;
     }
-
 
     pub fn set_comparison_hash(&mut self, hash: String) {
         self.comparison_hash = hash;
@@ -91,23 +85,20 @@ impl ChecksumDialog {
         self.update_comparison();
     }
 
-
     pub fn start_calculation(&mut self) {
         self.is_calculating = true;
         self.error_message = None;
         self.progress = Some(HashProgress::new(0, self.file_size));
     }
 
-
     pub fn update_progress(&mut self, progress: HashProgress) {
         self.progress = Some(progress);
     }
 
-
     pub fn set_result(&mut self, result: Result<HashResult, String>) {
         self.is_calculating = false;
         self.progress = None;
-        
+
         match result {
             Ok(hash_result) => {
                 self.calculated_hash = Some(hash_result);
@@ -120,10 +111,9 @@ impl ChecksumDialog {
         }
     }
 
-
     pub fn calculate_sync(&mut self) {
         self.start_calculation();
-        
+
         match calculate_file_hash(&self.file_path, self.selected_algorithm) {
             Ok(hash) => {
                 self.set_result(Ok(HashResult::new(self.selected_algorithm, hash)));
@@ -134,20 +124,16 @@ impl ChecksumDialog {
         }
     }
 
-
     fn update_comparison(&mut self) {
         if let Some(ref hash_result) = self.calculated_hash {
             if !self.comparison_hash.is_empty() {
-                self.comparison_result = Some(compare_hashes(
-                    &hash_result.hash,
-                    &self.comparison_hash,
-                ));
+                self.comparison_result =
+                    Some(compare_hashes(&hash_result.hash, &self.comparison_hash));
             } else {
                 self.comparison_result = None;
             }
         }
     }
-
 
     pub fn copy_hash(&self) {
         if let Some(ref hash_result) = self.calculated_hash {
@@ -156,7 +142,6 @@ impl ChecksumDialog {
             }
         }
     }
-
 
     pub fn handle_close(&self) {
         if let Some(ref callback) = self.on_close {
@@ -224,7 +209,6 @@ impl ChecksumDialog {
         self.calculated_hash.is_some()
     }
 }
-
 
 fn format_size(bytes: u64) -> String {
     const KB: u64 = 1024;

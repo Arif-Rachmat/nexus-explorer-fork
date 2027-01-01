@@ -2,21 +2,18 @@ use super::*;
 use proptest::prelude::*;
 use std::path::PathBuf;
 
-
 fn valid_share_name_strategy() -> impl Strategy<Value = String> {
     "[a-zA-Z][a-zA-Z0-9_]{0,30}".prop_map(|s| s)
 }
 
-
 fn valid_path_strategy() -> impl Strategy<Value = PathBuf> {
-    prop::collection::vec("[a-zA-Z0-9_]+", 1..4)
-        .prop_map(|parts| {
-            let mut path = PathBuf::from("/tmp");
-            for part in parts {
-                path.push(part);
-            }
-            path
-        })
+    prop::collection::vec("[a-zA-Z0-9_]+", 1..4).prop_map(|parts| {
+        let mut path = PathBuf::from("/tmp");
+        for part in parts {
+            path.push(part);
+        }
+        path
+    })
 }
 
 proptest! {

@@ -31,36 +31,16 @@ Feature requests are welcome! Please provide:
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/amazing-feature`)
 3. Make your changes
-4. Run tests (`cargo test`)
-5. Run formatter (`cargo fmt`)
-6. Run linter (`cargo clippy`)
+4. Run the [locked checks](docs/DEVELOPMENT.md#checks)
+5. Check formatting and keep unrelated files out of the diff
+6. Run the linter (`cargo clippy --locked --all-targets`)
 7. Commit your changes (`git commit -m 'Add amazing feature'`)
 8. Push to the branch (`git push origin feature/amazing-feature`)
 9. Open a Pull Request
 
 ## Development Setup
 
-### Prerequisites
-
-- Rust 1.75 or later
-- Git
-
-### Building
-
-```bash
-# Clone the repository
-git clone https://github.com/augani/nexus-explorer.git
-cd nexus-explorer
-
-# Build
-cargo build
-
-# Run tests
-cargo test
-
-# Run the application
-cargo run
-```
+See [Development](docs/DEVELOPMENT.md) for the build, test matrix, safety requirements and review workflow. Read the [architecture and roadmap](docs/ARCHITECTURE.md) before changing platform boundaries.
 
 ### Project Structure
 

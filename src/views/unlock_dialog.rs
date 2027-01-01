@@ -1,6 +1,6 @@
 /*
  * Unlock Dialog for Encrypted Volumes
- * 
+ *
  * Provides a dialog for unlocking BitLocker (Windows) and LUKS (Linux) encrypted volumes.
  * Requirements: 21.1-21.5 (Encrypted Volume Support)
  */
@@ -15,7 +15,10 @@ use adabraka_ui::components::input::{InputEvent, InputState};
 
 #[derive(Clone, Debug)]
 pub enum UnlockDialogAction {
-    Unlock { device_id: String, credential: UnlockCredential },
+    Unlock {
+        device_id: String,
+        credential: UnlockCredential,
+    },
     Cancel,
 }
 
@@ -44,11 +47,14 @@ impl UnlockDialog {
             state
         });
 
-        cx.subscribe(&password_input, |dialog: &mut Self, _, event: &InputEvent, cx| {
-            if let InputEvent::Enter = event {
-                dialog.submit(cx);
-            }
-        })
+        cx.subscribe(
+            &password_input,
+            |dialog: &mut Self, _, event: &InputEvent, cx| {
+                if let InputEvent::Enter = event {
+                    dialog.submit(cx);
+                }
+            },
+        )
         .detach();
 
         Self {
@@ -85,7 +91,7 @@ impl UnlockDialog {
             CredentialType::Password => CredentialType::RecoveryKey,
             CredentialType::RecoveryKey => CredentialType::Password,
         };
-        
+
         self.password_input.update(cx, |state, _| {
             state.content = "".into();
             state.placeholder = match self.credential_type {
@@ -94,7 +100,7 @@ impl UnlockDialog {
             };
             state.masked = matches!(self.credential_type, CredentialType::Password);
         });
-        
+
         self.error_message = None;
         cx.notify();
     }
@@ -105,7 +111,7 @@ impl UnlockDialog {
         }
 
         let input_value = self.password_input.read(cx).content.to_string();
-        
+
         if input_value.is_empty() {
             self.error_message = Some("Please enter a password or recovery key".to_string());
             cx.notify();
@@ -150,8 +156,12 @@ impl Render for UnlockDialog {
 
         let encryption_name = self.volume_info.encryption_type.display_name();
         let device_display = &self.volume_info.device_id;
-        let label_display = self.volume_info.label.clone().unwrap_or_else(|| "Encrypted Volume".to_string());
-        
+        let label_display = self
+            .volume_info
+            .label
+            .clone()
+            .unwrap_or_else(|| "Encrypted Volume".to_string());
+
         let is_password_mode = self.credential_type == CredentialType::Password;
         let toggle_text = if is_password_mode {
             "Use recovery key instead"
@@ -262,7 +272,11 @@ impl Render for UnlockDialog {
                                     .text_xs()
                                     .font_weight(gpui::FontWeight::MEDIUM)
                                     .text_color(text_secondary)
-                                    .child(if is_password_mode { "Password" } else { "Recovery Key" }),
+                                    .child(if is_password_mode {
+                                        "Password"
+                                    } else {
+                                        "Recovery Key"
+                                    }),
                             )
                             .child(self.password_input.clone()),
                     )
@@ -296,12 +310,7 @@ impl Render for UnlockDialog {
                                         .size(px(14.0))
                                         .text_color(error_color),
                                 )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(error_color)
-                                        .child(msg),
-                                ),
+                                .child(div().text_xs().text_color(error_color).child(msg)),
                         )
                     }),
             )
@@ -347,7 +356,11 @@ impl Render for UnlockDialog {
                             .on_click(cx.listener(|dialog, _, _, cx| {
                                 dialog.submit(cx);
                             }))
-                            .child(if is_unlocking { "Unlocking..." } else { "Unlock" }),
+                            .child(if is_unlocking {
+                                "Unlocking..."
+                            } else {
+                                "Unlock"
+                            }),
                     ),
             )
     }

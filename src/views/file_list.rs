@@ -14,7 +14,6 @@ use crate::models::{
 };
 use crate::views::sidebar::{DraggedFolder, DraggedFolderView};
 
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum ContextMenuAction {
     Open(PathBuf),
@@ -87,7 +86,6 @@ pub struct FileList {
     sort_state: SortState,
 }
 
-
 #[derive(Debug, Clone)]
 pub struct FilteredEntry {
     pub original_index: usize,
@@ -159,7 +157,6 @@ impl FileListView {
         self.pending_navigation.take()
     }
 
-
     pub fn take_pending_parent_navigation(&mut self) -> bool {
         let result = self.pending_parent_navigation;
         self.pending_parent_navigation = false;
@@ -180,7 +177,6 @@ impl FileListView {
         }
     }
 
-
     pub fn register_key_bindings(cx: &mut App) {
         cx.bind_keys([
             KeyBinding::new("up", MoveSelectionUp, Some("FileList")),
@@ -189,7 +185,6 @@ impl FileListView {
             KeyBinding::new("backspace", NavigateToParent, Some("FileList")),
         ]);
     }
-
 
     fn handle_move_up(
         &mut self,
@@ -212,7 +207,6 @@ impl FileListView {
         self.scroll_to_index(new_index);
         cx.notify();
     }
-
 
     fn handle_move_down(
         &mut self,
@@ -237,7 +231,6 @@ impl FileListView {
         cx.notify();
     }
 
-
     fn handle_open_selected(
         &mut self,
         _: &OpenSelected,
@@ -260,7 +253,6 @@ impl FileListView {
         }
     }
 
-
     fn handle_navigate_to_parent(
         &mut self,
         _: &NavigateToParent,
@@ -271,12 +263,10 @@ impl FileListView {
         cx.notify();
     }
 
-
     fn scroll_to_index(&self, index: usize) {
         self.scroll_handle
             .scroll_to_item(index, ScrollStrategy::Center);
     }
-
 
     pub fn move_selection_up(&mut self) {
         let item_count = self.file_list.item_count();
@@ -292,7 +282,6 @@ impl FileListView {
 
         self.file_list.selected_index = Some(new_index);
     }
-
 
     pub fn move_selection_down(&mut self) {
         let item_count = self.file_list.item_count();
@@ -1233,14 +1222,12 @@ fn render_highlighted_name(
                 .children(elements)
                 .into_any_element()
         }
-        _ => {
-            div()
-                .text_color(text_color)
-                .font_weight(font_weight)
-                .truncate()
-                .child(name.to_string())
-                .into_any_element()
-        }
+        _ => div()
+            .text_color(text_color)
+            .font_weight(font_weight)
+            .truncate()
+            .child(name.to_string())
+            .into_any_element(),
     }
 }
 
@@ -1637,16 +1624,13 @@ impl FileList {
         &self.entries
     }
 
-
     pub fn selected_index(&self) -> Option<usize> {
         self.selected_index
     }
 
-
     pub fn set_selected_index(&mut self, index: Option<usize>) {
         self.selected_index = index;
     }
-
 
     pub fn visible_entries(&self) -> Vec<&FileEntry> {
         if let Some(filtered) = &self.filtered_entries {
@@ -1656,7 +1640,6 @@ impl FileList {
         }
     }
 
-
     pub fn get_display_entry(&self, display_index: usize) -> Option<&FileEntry> {
         if let Some(filtered) = &self.filtered_entries {
             filtered.get(display_index).map(|f| &f.entry)
@@ -1665,11 +1648,9 @@ impl FileList {
         }
     }
 
-
     pub fn get_filtered_entry(&self, display_index: usize) -> Option<&FilteredEntry> {
         self.filtered_entries.as_ref()?.get(display_index)
     }
-
 
     pub fn apply_search_filter(&mut self, query: &str, matches: Vec<(usize, Vec<usize>, u32)>) {
         self.search_query = query.to_string();
@@ -1696,13 +1677,11 @@ impl FileList {
         self.scroll_offset = 0.0;
     }
 
-
     pub fn clear_search_filter(&mut self) {
         self.filtered_entries = None;
         self.search_query.clear();
         self.selected_index = None;
     }
-
 
     pub fn get_match_positions(&self, display_index: usize) -> Option<&[usize]> {
         self.filtered_entries
@@ -1854,7 +1833,6 @@ pub fn format_date(time: SystemTime) -> String {
 #[cfg(test)]
 #[path = "file_list_tests.rs"]
 mod tests;
-
 
 pub fn is_disk_image_file(path: &std::path::Path) -> bool {
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {

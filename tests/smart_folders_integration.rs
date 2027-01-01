@@ -1,6 +1,6 @@
 use file_explorer::models::{
-    DateFilter, FileEntry, FileType, IconKey, SearchQuery, SizeFilter,
-    SmartFolderManager, TagId, CloudSyncStatus,
+    CloudSyncStatus, FileEntry, FileType, IconKey, SearchQuery, SizeFilter, SmartFolderManager,
+    TagId,
 };
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -103,11 +103,10 @@ fn test_query_with_tags() {
     assert!(results[0].name.contains("file1"));
 }
 
-
 #[test]
 fn test_empty_query_returns_all_visible() {
     let manager = SmartFolderManager::new();
-    
+
     let entries = vec![
         create_test_entry("file1.txt", false, 100),
         create_test_entry("file2.txt", false, 200),
@@ -126,7 +125,7 @@ fn test_empty_query_returns_all_visible() {
 #[test]
 fn test_directories_only_filter() {
     let manager = SmartFolderManager::new();
-    
+
     let entries = vec![
         create_test_entry("file1.txt", false, 100),
         create_test_entry("file2.txt", false, 200),
@@ -150,7 +149,7 @@ fn test_directories_only_filter() {
 #[test]
 fn test_files_only_filter() {
     let manager = SmartFolderManager::new();
-    
+
     let entries = vec![
         create_test_entry("file1.txt", false, 100),
         create_test_entry("file2.txt", false, 200),
@@ -173,7 +172,7 @@ fn test_files_only_filter() {
 #[test]
 fn test_size_filter_larger_than() {
     let manager = SmartFolderManager::new();
-    
+
     let entries = vec![
         create_test_entry("small.txt", false, 50),
         create_test_entry("medium.txt", false, 150),
@@ -196,7 +195,7 @@ fn test_size_filter_larger_than() {
 #[test]
 fn test_size_filter_smaller_than() {
     let manager = SmartFolderManager::new();
-    
+
     let entries = vec![
         create_test_entry("small.txt", false, 50),
         create_test_entry("medium.txt", false, 150),
@@ -219,7 +218,7 @@ fn test_size_filter_smaller_than() {
 #[test]
 fn test_file_type_filter() {
     let manager = SmartFolderManager::new();
-    
+
     let entries = vec![
         create_entry_with_extension("code", "rs", 100),
         create_entry_with_extension("readme", "md", 200),
@@ -243,7 +242,7 @@ fn test_file_type_filter() {
 #[test]
 fn test_text_search_case_insensitive() {
     let manager = SmartFolderManager::new();
-    
+
     let entries = vec![
         create_test_entry("README.md", false, 100),
         create_test_entry("readme.txt", false, 200),
@@ -259,10 +258,10 @@ fn test_text_search_case_insensitive() {
 #[test]
 fn test_smart_folder_create_and_execute() {
     let mut manager = SmartFolderManager::new();
-    
+
     let query = SearchQuery::with_text("test").include_hidden(true);
     let id = manager.create("Test Folder".to_string(), query).unwrap();
-    
+
     let entries = vec![
         create_test_entry("test_file.txt", false, 100),
         create_test_entry("other.txt", false, 200),
@@ -276,13 +275,13 @@ fn test_smart_folder_create_and_execute() {
 #[test]
 fn test_smart_folder_update() {
     let mut manager = SmartFolderManager::new();
-    
+
     let query = SearchQuery::with_text("old").include_hidden(true);
     let id = manager.create("Test Folder".to_string(), query).unwrap();
-    
+
     let new_query = SearchQuery::with_text("new").include_hidden(true);
     manager.update(id, new_query).unwrap();
-    
+
     let folder = manager.get(id).unwrap();
     assert_eq!(folder.query.text, Some("new".to_string()));
 }
@@ -290,11 +289,11 @@ fn test_smart_folder_update() {
 #[test]
 fn test_smart_folder_delete() {
     let mut manager = SmartFolderManager::new();
-    
+
     let query = SearchQuery::with_text("test").include_hidden(true);
     let id = manager.create("Test Folder".to_string(), query).unwrap();
-    
+
     assert!(manager.get(id).is_some());
-    manager.delete(id);
+    manager.delete(id).unwrap();
     assert!(manager.get(id).is_none());
 }

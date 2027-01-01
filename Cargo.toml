@@ -4,13 +4,13 @@ version = "0.2.0-beta"
 edition = "2021"
 description = "A blazing-fast, GPU-accelerated file explorer built with Rust and GPUI"
 license = "MIT"
-repository = "https://github.com/augani/nexus-explorer"
-homepage = "https://github.com/augani/nexus-explorer"
+repository = "https://github.com/Arif-Rachmat/nexus-explorer-fork"
+homepage = "https://github.com/Arif-Rachmat/nexus-explorer-fork"
 readme = "README.md"
 keywords = ["file-explorer", "file-manager", "gpui", "gui", "desktop"]
 categories = ["gui", "filesystem"]
 authors = ["Augustus Otu <augani@icloud.com>"]
-rust-version = "1.75"
+rust-version = "1.92"
 
 [lib]
 name = "file_explorer"
@@ -21,8 +21,10 @@ name = "nexus-explorer"
 path = "src/main.rs"
 
 [dependencies]
-gpui = { version = "*" }
-adabraka-ui = "0.2.3"
+tempfile = "3.14"
+rust-embed = { version = "8.9", features = ["debug-embed"] }
+gpui = "=0.2.2"
+adabraka-ui = "=0.2.3"
 tokio = { version = "1.41", features = ["rt-multi-thread", "sync", "time", "fs"] }
 jwalk = "0.8"
 flume = "0.11"
@@ -37,7 +39,8 @@ serde_json = "1.0"
 dirs = "5.0"
 lazy_static = "1.5"
 trash = "5.1"
-portable-pty = "0.8"
+portable-pty = "=0.8.1"
+alacritty_terminal = { version = "=0.25.1", default-features = false }
 chrono = "0.4"
 libc = "0.2"
 zip = "2.2"
@@ -70,7 +73,6 @@ winres = "0.1"
 
 [dev-dependencies]
 proptest = "1.5"
-tempfile = "3.14"
 
 [profile.release]
 opt-level = 3

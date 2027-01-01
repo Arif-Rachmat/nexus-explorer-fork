@@ -1,7 +1,6 @@
 use crate::models::terminal::CellStyle;
 use gpui::Rgba;
 
-
 pub const ANSI_COLORS: [Rgba; 16] = [
     Rgba {
         r: 0.0,
@@ -101,7 +100,6 @@ pub const ANSI_COLORS: [Rgba; 16] = [
     },
 ];
 
-
 pub const DEFAULT_FG: Rgba = Rgba {
     r: 0.96,
     g: 0.91,
@@ -116,7 +114,6 @@ pub const DEFAULT_BG: Rgba = Rgba {
     a: 0.0,
 };
 
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ParserState {
     Ground,
@@ -127,7 +124,6 @@ enum ParserState {
     CsiPrivate,
     OscString,
 }
-
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ParsedSegment {
@@ -151,7 +147,6 @@ pub enum ParsedSegment {
     ScrollDown(usize),
 }
 
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClearMode {
     ToEnd,
@@ -171,7 +166,6 @@ impl ClearMode {
         }
     }
 }
-
 
 pub struct AnsiParser {
     state: ParserState,
@@ -231,7 +225,6 @@ impl AnsiParser {
             ..CellStyle::default()
         };
     }
-
 
     pub fn parse(&mut self, input: &[u8]) -> Vec<ParsedSegment> {
         let mut segments = Vec::new();
@@ -348,8 +341,7 @@ impl AnsiParser {
                 }
                 segments.push(ParsedSegment::CarriageReturn);
             }
-            0x00..=0x1F => {
-            }
+            0x00..=0x1F => {}
             0x20..=0x7F => {
                 text_buffer.push(byte as char);
             }
@@ -368,8 +360,7 @@ impl AnsiParser {
                 self.utf8_buffer.push(byte);
                 self.utf8_remaining = 3;
             }
-            _ => {
-            }
+            _ => {}
         }
     }
 
@@ -469,8 +460,7 @@ impl AnsiParser {
         _segments: &mut Vec<ParsedSegment>,
     ) {
         match byte {
-            b'0'..=b'9' | b';' => {
-            }
+            b'0'..=b'9' | b';' => {}
             b'@'..=b'~' => {
                 self.state = ParserState::Ground;
             }
@@ -514,8 +504,7 @@ impl AnsiParser {
             0x20..=0x7E => {
                 self.osc_string.push(byte as char);
             }
-            _ => {
-            }
+            _ => {}
         }
     }
 
@@ -584,8 +573,7 @@ impl AnsiParser {
             b'u' => {
                 segments.push(ParsedSegment::CursorRestore);
             }
-            _ => {
-            }
+            _ => {}
         }
     }
 
@@ -682,7 +670,6 @@ impl AnsiParser {
         }
     }
 }
-
 
 pub fn color_from_256(n: usize) -> Rgba {
     match n {

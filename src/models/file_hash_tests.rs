@@ -3,15 +3,9 @@ use proptest::prelude::*;
 use std::io::Write;
 use tempfile::NamedTempFile;
 
-
-
-
-
-
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
-    
+
     #[test]
     fn property_hash_calculation_correctness(
         data in prop::collection::vec(any::<u8>(), 0..10000),
@@ -25,14 +19,14 @@ proptest! {
         let mut temp_file = NamedTempFile::new().expect("Failed to create temp file");
         temp_file.write_all(&data).expect("Failed to write data");
         temp_file.flush().expect("Failed to flush");
-        
+
         let path = temp_file.path();
-        
+
         let hash1 = calculate_file_hash(path, algorithm).expect("First hash calculation failed");
         let hash2 = calculate_file_hash(path, algorithm).expect("Second hash calculation failed");
-        
+
         prop_assert_eq!(&hash1, &hash2, "Hash calculation should be deterministic");
-        
+
         let expected_length = algorithm.hash_length();
         prop_assert_eq!(
             hash1.len(),
@@ -42,7 +36,7 @@ proptest! {
             expected_length,
             hash1.len()
         );
-        
+
         prop_assert!(
             is_valid_hex(&hash1),
             "Hash should be valid hexadecimal: {}",
@@ -51,10 +45,9 @@ proptest! {
     }
 }
 
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
-    
+
     #[test]
     fn property_hash_bytes_matches_file_hash(
         data in prop::collection::vec(any::<u8>(), 0..5000),
@@ -66,14 +59,14 @@ proptest! {
         ]
     ) {
         let hash_from_bytes = calculate_hash_bytes(&data, algorithm);
-        
+
         let mut temp_file = NamedTempFile::new().expect("Failed to create temp file");
         temp_file.write_all(&data).expect("Failed to write data");
         temp_file.flush().expect("Failed to flush");
-        
+
         let hash_from_file = calculate_file_hash(temp_file.path(), algorithm)
             .expect("File hash calculation failed");
-        
+
         prop_assert_eq!(
             hash_from_bytes,
             hash_from_file,
@@ -82,10 +75,9 @@ proptest! {
     }
 }
 
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
-    
+
     #[test]
     fn property_algorithm_detection(
         data in prop::collection::vec(any::<u8>(), 1..1000),
@@ -98,7 +90,7 @@ proptest! {
     ) {
         let hash = calculate_hash_bytes(&data, algorithm);
         let detected = detect_algorithm(&hash);
-        
+
         prop_assert_eq!(
             detected,
             Some(algorithm),
@@ -128,7 +120,10 @@ mod unit_tests {
     #[test]
     fn test_known_sha256_hash() {
         let hash = calculate_hash_bytes(&[], HashAlgorithm::Sha256);
-        assert_eq!(hash, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        assert_eq!(
+            hash,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
     }
 
     #[test]
@@ -160,8 +155,14 @@ mod unit_tests {
 
     #[test]
     fn test_detect_algorithm() {
-        assert_eq!(detect_algorithm("d41d8cd98f00b204e9800998ecf8427e"), Some(HashAlgorithm::Md5));
-        assert_eq!(detect_algorithm("da39a3ee5e6b4b0d3255bfef95601890afd80709"), Some(HashAlgorithm::Sha1));
+        assert_eq!(
+            detect_algorithm("d41d8cd98f00b204e9800998ecf8427e"),
+            Some(HashAlgorithm::Md5)
+        );
+        assert_eq!(
+            detect_algorithm("da39a3ee5e6b4b0d3255bfef95601890afd80709"),
+            Some(HashAlgorithm::Sha1)
+        );
         assert_eq!(
             detect_algorithm("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
             Some(HashAlgorithm::Sha256)
@@ -171,15 +172,9 @@ mod unit_tests {
     }
 }
 
-
-
-
-
-
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
-    
+
     #[test]
     fn property_hash_comparison_accuracy(
         data in prop::collection::vec(any::<u8>(), 1..5000),
@@ -191,31 +186,31 @@ proptest! {
         ]
     ) {
         let hash = calculate_hash_bytes(&data, algorithm);
-        
+
         let result = compare_hashes(&hash, &hash);
         prop_assert_eq!(
             result,
             HashComparisonResult::Match,
             "Hash should match itself"
         );
-        
+
         let upper_hash = hash.to_uppercase();
         let lower_hash = hash.to_lowercase();
-        
+
         let result_upper = compare_hashes(&hash, &upper_hash);
         prop_assert_eq!(
             result_upper,
             HashComparisonResult::Match,
             "Hash comparison should be case-insensitive (upper)"
         );
-        
+
         let result_lower = compare_hashes(&hash, &lower_hash);
         prop_assert_eq!(
             result_lower,
             HashComparisonResult::Match,
             "Hash comparison should be case-insensitive (lower)"
         );
-        
+
         let result_mixed = compare_hashes(&upper_hash, &lower_hash);
         prop_assert_eq!(
             result_mixed,
@@ -223,7 +218,7 @@ proptest! {
             "Hash comparison should be case-insensitive (mixed)"
         );
     }
-    
+
     #[test]
     fn property_different_hashes_mismatch(
         data1 in prop::collection::vec(any::<u8>(), 1..1000),
@@ -236,10 +231,10 @@ proptest! {
         ]
     ) {
         prop_assume!(data1 != data2);
-        
+
         let hash1 = calculate_hash_bytes(&data1, algorithm);
         let hash2 = calculate_hash_bytes(&data2, algorithm);
-        
+
         if hash1 != hash2 {
             let result = compare_hashes(&hash1, &hash2);
             prop_assert_eq!(
@@ -249,15 +244,15 @@ proptest! {
             );
         }
     }
-    
+
     #[test]
     fn property_invalid_hash_format(
         invalid_chars in "[^0-9a-fA-F]+",
     ) {
         prop_assume!(!invalid_chars.is_empty());
-        
+
         let valid_hash = "d41d8cd98f00b204e9800998ecf8427e";
-        
+
         let result = compare_hashes(valid_hash, &invalid_chars);
         prop_assert_eq!(
             result,
@@ -295,7 +290,10 @@ mod comparison_unit_tests {
     fn test_compare_invalid_format() {
         let valid = "d41d8cd98f00b204e9800998ecf8427e";
         let invalid = "not-a-valid-hash";
-        assert_eq!(compare_hashes(valid, invalid), HashComparisonResult::InvalidFormat);
+        assert_eq!(
+            compare_hashes(valid, invalid),
+            HashComparisonResult::InvalidFormat
+        );
     }
 
     #[test]
@@ -307,8 +305,17 @@ mod comparison_unit_tests {
 
     #[test]
     fn test_comparison_result_display() {
-        assert_eq!(HashComparisonResult::Match.display_message(), "✓ Hashes match");
-        assert_eq!(HashComparisonResult::Mismatch.display_message(), "✗ Hashes do not match");
-        assert_eq!(HashComparisonResult::InvalidFormat.display_message(), "Invalid hash format");
+        assert_eq!(
+            HashComparisonResult::Match.display_message(),
+            "✓ Hashes match"
+        );
+        assert_eq!(
+            HashComparisonResult::Mismatch.display_message(),
+            "✗ Hashes do not match"
+        );
+        assert_eq!(
+            HashComparisonResult::InvalidFormat.display_message(),
+            "Invalid hash format"
+        );
     }
 }

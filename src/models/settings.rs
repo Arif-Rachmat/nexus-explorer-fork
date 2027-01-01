@@ -4,49 +4,70 @@ use serde::{Deserialize, Serialize};
 use crate::io::{SortKey, SortOrder};
 use crate::models::ThemeId;
 
-
-
-
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GlobalSettings {
-
     pub show_hidden_files: bool,
-
 
     pub sort_key: SortKey,
 
-
     pub sort_order: SortOrder,
-
 
     pub theme_mode: AppThemeMode,
 
-
     pub show_extensions: bool,
-
 
     pub show_sizes: bool,
 
-
     pub show_dates: bool,
-
 
     pub view_mode: ViewMode,
 
-
     pub grid_config: GridConfig,
-
 
     #[serde(default)]
     pub theme_id: ThemeId,
 
-
     #[serde(default)]
     pub restore_windows: bool,
+
+    #[serde(default)]
+    pub terminal: TerminalSettings,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TerminalSettings {
+    pub shell: Option<std::path::PathBuf>,
+    pub shell_args: Vec<String>,
+    pub cursor: TerminalCursor,
+    pub font_family: String,
+    pub font_size: f32,
+    pub line_height: f32,
+    pub scrollback: usize,
+}
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TerminalCursor {
+    #[default]
+    Block,
+    Beam,
+    Underline,
+}
+
+impl Default for TerminalSettings {
+    fn default() -> Self {
+        Self {
+            shell: None,
+            shell_args: Vec::new(),
+            cursor: TerminalCursor::Block,
+            font_family: super::FONT_MONO.into(),
+            font_size: 13.0,
+            line_height: 1.4,
+            scrollback: super::DEFAULT_SCROLLBACK,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AppThemeMode {
@@ -55,7 +76,6 @@ pub enum AppThemeMode {
     System,
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ViewMode {
     List,
@@ -63,10 +83,8 @@ pub enum ViewMode {
     Details,
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct GridConfig {
-
     pub icon_size: f32,
 
     pub item_width: f32,
@@ -91,11 +109,9 @@ impl Default for GridConfig {
 }
 
 impl GridConfig {
-
     pub fn new() -> Self {
         Self::default()
     }
-
 
     pub fn columns_for_width(&self, viewport_width: f32) -> usize {
         if viewport_width <= 0.0 || self.item_width <= 0.0 {
@@ -108,15 +124,13 @@ impl GridConfig {
         columns.max(self.min_columns)
     }
 
-
     pub fn rows_for_items(&self, item_count: usize, viewport_width: f32) -> usize {
         let columns = self.columns_for_width(viewport_width);
         if columns == 0 {
             return 0;
         }
-        (item_count + columns - 1) / columns
+        item_count.div_ceil(columns)
     }
-
 
     pub fn position_for_index(&self, index: usize, viewport_width: f32) -> (usize, usize) {
         let columns = self.columns_for_width(viewport_width);
@@ -128,12 +142,10 @@ impl GridConfig {
         (col, row)
     }
 
-
     pub fn index_for_position(&self, col: usize, row: usize, viewport_width: f32) -> usize {
         let columns = self.columns_for_width(viewport_width);
         row * columns + col
     }
-
 
     pub fn content_height(&self, item_count: usize, viewport_width: f32) -> f32 {
         let rows = self.rows_for_items(item_count, viewport_width);
@@ -145,46 +157,37 @@ impl GridConfig {
 }
 
 impl GlobalSettings {
-
     pub fn new() -> Self {
         Self::default()
     }
-
 
     pub fn show_hidden(&self) -> bool {
         self.show_hidden_files
     }
 
-
     pub fn set_show_hidden(&mut self, show: bool) {
         self.show_hidden_files = show;
     }
-
 
     pub fn toggle_show_hidden(&mut self) {
         self.show_hidden_files = !self.show_hidden_files;
     }
 
-
     pub fn sort_key(&self) -> SortKey {
         self.sort_key
     }
-
 
     pub fn set_sort_key(&mut self, key: SortKey) {
         self.sort_key = key;
     }
 
-
     pub fn sort_order(&self) -> SortOrder {
         self.sort_order
     }
 
-
     pub fn set_sort_order(&mut self, order: SortOrder) {
         self.sort_order = order;
     }
-
 
     pub fn toggle_sort_order(&mut self) {
         self.sort_order = match self.sort_order {
@@ -193,26 +196,21 @@ impl GlobalSettings {
         };
     }
 
-
     pub fn theme_mode(&self) -> AppThemeMode {
         self.theme_mode
     }
-
 
     pub fn set_theme_mode(&mut self, mode: AppThemeMode) {
         self.theme_mode = mode;
     }
 
-
     pub fn view_mode(&self) -> ViewMode {
         self.view_mode
     }
 
-
     pub fn set_view_mode(&mut self, mode: ViewMode) {
         self.view_mode = mode;
     }
-
 
     pub fn toggle_view_mode(&mut self) {
         self.view_mode = match self.view_mode {
@@ -221,41 +219,33 @@ impl GlobalSettings {
         };
     }
 
-
     pub fn grid_config(&self) -> &GridConfig {
         &self.grid_config
     }
-
 
     pub fn grid_config_mut(&mut self) -> &mut GridConfig {
         &mut self.grid_config
     }
 
-
     pub fn set_grid_config(&mut self, config: GridConfig) {
         self.grid_config = config;
     }
-
 
     pub fn theme_id(&self) -> ThemeId {
         self.theme_id
     }
 
-
     pub fn set_theme_id(&mut self, id: ThemeId) {
         self.theme_id = id;
     }
-
 
     pub fn restore_windows_on_start(&self) -> bool {
         self.restore_windows
     }
 
-
     pub fn set_restore_windows(&mut self, restore: bool) {
         self.restore_windows = restore;
     }
-
 
     pub fn save(&self) -> std::io::Result<()> {
         let config_dir = dirs::config_dir()
@@ -270,7 +260,6 @@ impl GlobalSettings {
 
         std::fs::write(config_path, json)
     }
-
 
     pub fn load() -> Self {
         let config_path = dirs::config_dir()
@@ -304,6 +293,7 @@ impl Default for GlobalSettings {
             grid_config: GridConfig::default(),
             theme_id: ThemeId::default(),
             restore_windows: false,
+            terminal: TerminalSettings::default(),
         }
     }
 }
@@ -326,6 +316,25 @@ impl Default for ViewMode {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn terminal_settings_are_backwards_compatible() {
+        let mut json = serde_json::to_value(GlobalSettings::default()).unwrap();
+        json.as_object_mut().unwrap().remove("terminal");
+        let legacy: GlobalSettings = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(legacy.terminal.scrollback, 10_000);
+        assert_eq!(legacy.terminal.cursor, TerminalCursor::Block);
+        assert!(legacy.terminal.shell.is_none());
+        let profile: TerminalSettings =
+            serde_json::from_str(r#"{"cursor":"beam","shell":"/bin/sh","shell_args":["-i"]}"#)
+                .unwrap();
+        assert_eq!(profile.cursor, TerminalCursor::Beam);
+        assert_eq!(profile.shell_args, ["-i"]);
+        json["terminal"] = serde_json::json!({"font_size": 18});
+        let custom: GlobalSettings = serde_json::from_value(json).unwrap();
+        assert_eq!(custom.terminal.font_size, 18.0);
+        assert_eq!(custom.terminal.scrollback, 10_000);
+    }
 
     #[test]
     fn test_default_settings() {
@@ -535,7 +544,7 @@ mod tests {
             );
 
             if item_count > 0 && rows > 0 {
-                let min_rows_needed = (item_count + columns - 1) / columns;
+                let min_rows_needed = item_count.div_ceil(columns);
                 prop_assert_eq!(
                     rows, min_rows_needed,
                     "Rows {} should equal minimum needed {}",

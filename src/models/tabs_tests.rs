@@ -273,11 +273,11 @@ proptest! {
         initial_path in arb_path(),
         operations in prop::collection::vec(
             prop_oneof![
-                arb_path().prop_map(|p| TabOp::Open(p)),
+                arb_path().prop_map(TabOp::Open),
                 Just(TabOp::CloseActive),
                 Just(TabOp::Next),
                 Just(TabOp::Prev),
-                (0usize..10).prop_map(|i| TabOp::SwitchTo(i)),
+                (0usize..10).prop_map(TabOp::SwitchTo),
             ],
             0..20
         ),

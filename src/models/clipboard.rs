@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 
 use flume::{Receiver, Sender};
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClipboardOperation {
     Copy { paths: Vec<PathBuf> },
@@ -29,7 +28,6 @@ impl ClipboardOperation {
         matches!(self, ClipboardOperation::Copy { .. })
     }
 }
-
 
 #[derive(Debug, Clone, Default)]
 pub struct PasteProgress {
@@ -68,8 +66,6 @@ impl PasteProgress {
     }
 }
 
-
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConflictResolution {
     Skip,
@@ -78,7 +74,6 @@ pub enum ConflictResolution {
     ReplaceIfNewer,
     ReplaceIfLarger,
 }
-
 
 #[derive(Debug, Clone)]
 pub struct PasteResult {
@@ -115,7 +110,6 @@ impl Default for PasteResult {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub struct ClipboardEntry {
     pub operation: ClipboardOperation,
@@ -130,7 +124,6 @@ impl ClipboardEntry {
         }
     }
 }
-
 
 #[derive(Debug, Clone)]
 pub struct PasteCancellationToken {
@@ -159,24 +152,43 @@ impl Default for PasteCancellationToken {
     }
 }
 
-
 #[derive(Debug, Clone)]
 pub enum PasteProgressUpdate {
-    Started { total_files: usize, total_bytes: u64 },
-    FileStarted { file: PathBuf, file_size: u64 },
-    BytesTransferred { bytes: u64 },
-    FileCompleted { file: PathBuf },
-    FileSkipped { file: PathBuf, reason: String },
-    FileFailed { file: PathBuf, error: String },
-    Completed { result: PasteResult },
-    Cancelled { partial_result: PasteResult },
-    ConflictDetected { source: PathBuf, destination: PathBuf },
+    Started {
+        total_files: usize,
+        total_bytes: u64,
+    },
+    FileStarted {
+        file: PathBuf,
+        file_size: u64,
+    },
+    BytesTransferred {
+        bytes: u64,
+    },
+    FileCompleted {
+        file: PathBuf,
+    },
+    FileSkipped {
+        file: PathBuf,
+        reason: String,
+    },
+    FileFailed {
+        file: PathBuf,
+        error: String,
+    },
+    Completed {
+        result: PasteResult,
+    },
+    Cancelled {
+        partial_result: PasteResult,
+    },
+    ConflictDetected {
+        source: PathBuf,
+        destination: PathBuf,
+    },
 }
 
-
 const MAX_CLIPBOARD_HISTORY: usize = 10;
-
-
 
 pub struct ClipboardManager {
     operation: Option<ClipboardOperation>,
@@ -197,12 +209,10 @@ impl ClipboardManager {
         }
     }
 
-
     pub fn copy(&mut self, paths: Vec<PathBuf>) {
         let operation = ClipboardOperation::Copy { paths };
         self.set_operation(operation);
     }
-
 
     pub fn cut(&mut self, paths: Vec<PathBuf>) {
         let operation = ClipboardOperation::Cut { paths };
@@ -219,31 +229,25 @@ impl ClipboardManager {
         self.operation = Some(operation);
     }
 
-
     pub fn has_content(&self) -> bool {
         self.operation.is_some()
     }
-
 
     pub fn operation_type(&self) -> Option<&ClipboardOperation> {
         self.operation.as_ref()
     }
 
-
     pub fn paths(&self) -> Option<&[PathBuf]> {
         self.operation.as_ref().map(|op| op.paths())
     }
 
-
     pub fn is_cut(&self) -> bool {
-        self.operation.as_ref().map_or(false, |op| op.is_cut())
+        self.operation.as_ref().is_some_and(|op| op.is_cut())
     }
-
 
     pub fn is_copy(&self) -> bool {
-        self.operation.as_ref().map_or(false, |op| op.is_copy())
+        self.operation.as_ref().is_some_and(|op| op.is_copy())
     }
-
 
     pub fn clear(&mut self) {
         if let Some(current) = self.operation.take() {
@@ -254,18 +258,15 @@ impl ClipboardManager {
         }
     }
 
-
     pub fn history(&self) -> &VecDeque<ClipboardEntry> {
         &self.history
     }
 
-
     pub fn contains_path(&self, path: &PathBuf) -> bool {
         self.operation
             .as_ref()
-            .map_or(false, |op| op.paths().contains(path))
+            .is_some_and(|op| op.paths().contains(path))
     }
-
 
     pub fn is_path_cut(&self, path: &PathBuf) -> bool {
         match &self.operation {
@@ -274,7 +275,6 @@ impl ClipboardManager {
         }
     }
 
-
     pub fn setup_progress_channels(&mut self) -> Receiver<PasteProgressUpdate> {
         let (tx, rx) = flume::unbounded();
         self.progress_sender = Some(tx);
@@ -282,11 +282,9 @@ impl ClipboardManager {
         rx
     }
 
-
     pub fn progress_sender(&self) -> Option<Sender<PasteProgressUpdate>> {
         self.progress_sender.clone()
     }
-
 
     pub fn start_paste(&mut self) -> PasteCancellationToken {
         let token = PasteCancellationToken::new();
@@ -294,20 +292,17 @@ impl ClipboardManager {
         token
     }
 
-
     pub fn cancel_paste(&mut self) {
         if let Some(token) = &self.active_paste {
             token.cancel();
         }
     }
 
-
     pub fn is_paste_active(&self) -> bool {
         self.active_paste
             .as_ref()
-            .map_or(false, |t| !t.is_cancelled())
+            .is_some_and(|t| !t.is_cancelled())
     }
-
 
     pub fn complete_paste(&mut self, was_cut: bool) {
         self.active_paste = None;
@@ -315,7 +310,6 @@ impl ClipboardManager {
             self.operation = None;
         }
     }
-
 
     pub fn item_count(&self) -> usize {
         self.operation.as_ref().map_or(0, |op| op.paths().len())
@@ -327,8 +321,6 @@ impl Default for ClipboardManager {
         Self::new()
     }
 }
-
-
 
 pub struct PasteExecutor {
     cancellation_token: PasteCancellationToken,
@@ -346,7 +338,6 @@ impl PasteExecutor {
         }
     }
 
-
     pub fn execute(
         &self,
         sources: &[PathBuf],
@@ -358,7 +349,7 @@ impl PasteExecutor {
         let mut result = PasteResult::new();
 
         let (total_files, total_bytes) = self.calculate_totals(sources);
-        
+
         let _ = self.progress_sender.send(PasteProgressUpdate::Started {
             total_files,
             total_bytes,
@@ -380,10 +371,12 @@ impl PasteExecutor {
             let dest_path = self.compute_destination(source, destination);
 
             if dest_path.exists() {
-                let _ = self.progress_sender.send(PasteProgressUpdate::ConflictDetected {
-                    source: source.clone(),
-                    destination: dest_path.clone(),
-                });
+                let _ = self
+                    .progress_sender
+                    .send(PasteProgressUpdate::ConflictDetected {
+                        source: source.clone(),
+                        destination: dest_path.clone(),
+                    });
 
                 let resolution = conflict_handler(source, &dest_path);
                 match resolution {
@@ -411,10 +404,11 @@ impl PasteExecutor {
                             }
                             Err(e) => {
                                 result.failed_files.push((source.clone(), e.clone()));
-                                let _ = self.progress_sender.send(PasteProgressUpdate::FileFailed {
-                                    file: source.clone(),
-                                    error: e,
-                                });
+                                let _ =
+                                    self.progress_sender.send(PasteProgressUpdate::FileFailed {
+                                        file: source.clone(),
+                                        error: e,
+                                    });
                             }
                         }
                     }
@@ -451,10 +445,12 @@ impl PasteExecutor {
                                 }
                                 Err(e) => {
                                     result.failed_files.push((source.clone(), e.clone()));
-                                    let _ = self.progress_sender.send(PasteProgressUpdate::FileFailed {
-                                        file: source.clone(),
-                                        error: e,
-                                    });
+                                    let _ = self.progress_sender.send(
+                                        PasteProgressUpdate::FileFailed {
+                                            file: source.clone(),
+                                            error: e,
+                                        },
+                                    );
                                 }
                             }
                         } else {
@@ -489,9 +485,11 @@ impl PasteExecutor {
             }
 
             completed_files += 1;
-            let _ = self.progress_sender.send(PasteProgressUpdate::FileCompleted {
-                file: source.clone(),
-            });
+            let _ = self
+                .progress_sender
+                .send(PasteProgressUpdate::FileCompleted {
+                    file: source.clone(),
+                });
         }
 
         if is_cut && result.failed_files.is_empty() {
@@ -575,7 +573,7 @@ impl PasteExecutor {
     fn is_source_newer(&self, source: &PathBuf, dest: &PathBuf) -> bool {
         let source_time = source.metadata().and_then(|m| m.modified()).ok();
         let dest_time = dest.metadata().and_then(|m| m.modified()).ok();
-        
+
         match (source_time, dest_time) {
             (Some(s), Some(d)) => s > d,
             _ => true,
@@ -585,7 +583,7 @@ impl PasteExecutor {
     fn is_source_larger(&self, source: &PathBuf, dest: &PathBuf) -> bool {
         let source_size = source.metadata().map(|m| m.len()).ok();
         let dest_size = dest.metadata().map(|m| m.len()).ok();
-        
+
         match (source_size, dest_size) {
             (Some(s), Some(d)) => s > d,
             _ => true,
@@ -603,7 +601,13 @@ impl PasteExecutor {
         if source.is_dir() {
             self.copy_dir_with_progress(source, dest, bytes_transferred, total_bytes, speed_tracker)
         } else {
-            self.copy_file_with_progress(source, dest, bytes_transferred, total_bytes, speed_tracker)
+            self.copy_file_with_progress(
+                source,
+                dest,
+                bytes_transferred,
+                total_bytes,
+                speed_tracker,
+            )
         }
     }
 
@@ -623,14 +627,14 @@ impl PasteExecutor {
         }
 
         let file_size = source.metadata().map(|m| m.len()).unwrap_or(0);
-        
+
         let _ = self.progress_sender.send(PasteProgressUpdate::FileStarted {
             file: source.clone(),
             file_size,
         });
 
-        let mut src_file = std::fs::File::open(source)
-            .map_err(|e| format!("Failed to open source: {}", e))?;
+        let mut src_file =
+            std::fs::File::open(source).map_err(|e| format!("Failed to open source: {}", e))?;
         let mut dst_file = std::fs::File::create(dest)
             .map_err(|e| format!("Failed to create destination: {}", e))?;
 
@@ -644,14 +648,16 @@ impl PasteExecutor {
                 return Err("Operation cancelled".to_string());
             }
 
-            let bytes_read = src_file.read(&mut buffer)
+            let bytes_read = src_file
+                .read(&mut buffer)
                 .map_err(|e| format!("Read error: {}", e))?;
-            
+
             if bytes_read == 0 {
                 break;
             }
 
-            dst_file.write_all(&buffer[..bytes_read])
+            dst_file
+                .write_all(&buffer[..bytes_read])
                 .map_err(|e| format!("Write error: {}", e))?;
 
             file_bytes_copied += bytes_read as u64;
@@ -659,9 +665,11 @@ impl PasteExecutor {
 
             speed_tracker.update(bytes_read as u64);
 
-            let _ = self.progress_sender.send(PasteProgressUpdate::BytesTransferred {
-                bytes: bytes_read as u64,
-            });
+            let _ = self
+                .progress_sender
+                .send(PasteProgressUpdate::BytesTransferred {
+                    bytes: bytes_read as u64,
+                });
         }
 
         Ok(file_bytes_copied)
@@ -675,13 +683,12 @@ impl PasteExecutor {
         total_bytes: u64,
         speed_tracker: &mut SpeedTracker,
     ) -> Result<u64, String> {
-        std::fs::create_dir_all(dest)
-            .map_err(|e| format!("Failed to create directory: {}", e))?;
+        std::fs::create_dir_all(dest).map_err(|e| format!("Failed to create directory: {}", e))?;
 
         let mut total_copied = 0u64;
 
-        let entries = std::fs::read_dir(source)
-            .map_err(|e| format!("Failed to read directory: {}", e))?;
+        let entries =
+            std::fs::read_dir(source).map_err(|e| format!("Failed to read directory: {}", e))?;
 
         for entry in entries {
             if self.cancellation_token.is_cancelled() {
@@ -715,7 +722,6 @@ impl PasteExecutor {
     }
 }
 
-
 struct SpeedTracker {
     start_time: Instant,
     bytes_transferred: u64,
@@ -734,9 +740,9 @@ impl SpeedTracker {
     fn update(&mut self, bytes: u64) {
         self.bytes_transferred += bytes;
         let now = Instant::now();
-        
+
         self.samples.push_back((now, bytes));
-        
+
         while self.samples.len() > 10 {
             self.samples.pop_front();
         }

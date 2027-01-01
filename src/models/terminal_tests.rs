@@ -1,25 +1,13 @@
-use crate::models::terminal::{TerminalState, DEFAULT_COLS, DEFAULT_ROWS};
-
-
-
-
-
+use crate::models::terminal::TerminalState;
 
 use proptest::prelude::*;
-
 
 fn terminal_dimensions() -> impl Strategy<Value = (usize, usize)> {
     (20usize..=120, 5usize..=50)
 }
 
-
 fn line_count_strategy() -> impl Strategy<Value = usize> {
     1usize..200
-}
-
-
-fn scroll_offset_strategy(max: usize) -> impl Strategy<Value = usize> {
-    0..=max
 }
 
 proptest! {
@@ -63,24 +51,13 @@ proptest! {
             state.newline();
         }
 
-        let total_lines = state.total_lines();
         let max_scroll = state.max_scroll_offset();
-
-        for scroll in [0, max_scroll / 2, max_scroll] {
-            if scroll <= max_scroll {
-                state.scroll_to_bottom();
-                state.scroll_viewport_up(scroll);
-
-                prop_assert!(
-                    state.scroll_offset() <= max_scroll,
-                    "scroll_offset {} should be <= max_scroll_offset {}",
-                    state.scroll_offset(),
-                    max_scroll
-                );
-
-                let visible: Vec<_> = state.visible_lines().collect();
-                prop_assert_eq!(visible.len(), rows);
-            }
+        prop_assert_eq!(max_scroll, state.total_lines().saturating_sub(rows));
+        for scroll in [0, max_scroll / 2, max_scroll, max_scroll + 1] {
+            state.scroll_to_bottom();
+            state.scroll_viewport_up(scroll);
+            prop_assert_eq!(state.scroll_offset(), scroll.min(max_scroll));
+            prop_assert_eq!(state.visible_lines().count(), rows);
         }
     }
 

@@ -1,20 +1,16 @@
 use super::permissions::*;
 use proptest::prelude::*;
 
-
-
-
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
 
     #[test]
     fn test_unix_permission_round_trip(mode in 0u32..=0o7777u32) {
         let perms = UnixPermissions::from_mode(mode).expect("Valid mode should parse");
-        
+
         let round_tripped_mode = perms.to_mode();
-        
-        prop_assert_eq!(mode, round_tripped_mode, 
+
+        prop_assert_eq!(mode, round_tripped_mode,
             "Mode {:04o} round-tripped to {:04o}", mode, round_tripped_mode);
     }
 
@@ -34,7 +30,7 @@ proptest! {
         let special = SpecialBits::new(setuid, setgid, sticky);
         let mode = special.to_mode();
         let round_tripped = SpecialBits::from_mode(mode);
-        
+
         prop_assert_eq!(special.setuid, round_tripped.setuid);
         prop_assert_eq!(special.setgid, round_tripped.setgid);
         prop_assert_eq!(special.sticky, round_tripped.sticky);
@@ -59,7 +55,12 @@ mod unit_tests {
         for (mode, expected_symbolic) in test_cases {
             let perms = UnixPermissions::from_mode(mode).unwrap();
             assert_eq!(perms.to_mode(), mode, "Mode {:04o} failed round-trip", mode);
-            assert_eq!(perms.to_symbolic(), expected_symbolic, "Mode {:04o} symbolic mismatch", mode);
+            assert_eq!(
+                perms.to_symbolic(),
+                expected_symbolic,
+                "Mode {:04o} symbolic mismatch",
+                mode
+            );
         }
     }
 
@@ -67,11 +68,11 @@ mod unit_tests {
     fn test_special_bits_symbolic() {
         let perms = UnixPermissions::from_mode(0o4755).unwrap();
         assert!(perms.to_symbolic().starts_with("rwS") || perms.to_symbolic().starts_with("rws"));
-        
+
         let perms = UnixPermissions::from_mode(0o2755).unwrap();
         let symbolic = perms.to_symbolic();
         assert!(symbolic.contains('S') || symbolic.contains('s'));
-        
+
         let perms = UnixPermissions::from_mode(0o1755).unwrap();
         let symbolic = perms.to_symbolic();
         assert!(symbolic.ends_with('T') || symbolic.ends_with('t'));
@@ -98,7 +99,10 @@ mod unit_tests {
         assert_eq!(UnixPermissions::preset_file_executable().to_mode(), 0o755);
         assert_eq!(UnixPermissions::preset_directory_default().to_mode(), 0o755);
         assert_eq!(UnixPermissions::preset_private().to_mode(), 0o600);
-        assert_eq!(UnixPermissions::preset_private_executable().to_mode(), 0o700);
+        assert_eq!(
+            UnixPermissions::preset_private_executable().to_mode(),
+            0o700
+        );
     }
 
     #[test]
@@ -119,13 +123,13 @@ mod unit_tests {
     #[test]
     fn test_windows_acl_effective_permissions() {
         let mut acl = WindowsAcl::new();
-        
+
         acl.add_entry(WindowsAclEntry::new(
             "User1".to_string(),
             AclEntryType::Allow,
             vec![WindowsPermissionType::Read, WindowsPermissionType::Write],
         ));
-        
+
         acl.add_entry(WindowsAclEntry::new(
             "User1".to_string(),
             AclEntryType::Deny,
@@ -133,7 +137,7 @@ mod unit_tests {
         ));
 
         let effective = acl.get_effective_permissions("User1");
-        
+
         assert!(effective.contains(&WindowsPermissionType::Read));
         assert!(!effective.contains(&WindowsPermissionType::Write));
     }
@@ -142,14 +146,14 @@ mod unit_tests {
     fn test_file_permissions_checks() {
         let unix_perms = UnixPermissions::from_mode(0o644).unwrap();
         let file_perms = FilePermissions::Unix(unix_perms);
-        
+
         assert!(file_perms.is_readable());
         assert!(file_perms.is_writable());
         assert!(!file_perms.is_executable());
 
         let exec_perms = UnixPermissions::from_mode(0o755).unwrap();
         let file_perms = FilePermissions::Unix(exec_perms);
-        
+
         assert!(file_perms.is_readable());
         assert!(file_perms.is_writable());
         assert!(file_perms.is_executable());

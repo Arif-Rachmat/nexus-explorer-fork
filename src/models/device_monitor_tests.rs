@@ -235,11 +235,14 @@ mod macos_tests {
     fn test_macos_enumerate_volumes() {
         let monitor = MacOSDiskMonitor::new();
         let volumes = monitor.enumerate_volumes();
-        
+
         assert!(!volumes.is_empty(), "Should detect at least one volume");
-        
+
         let has_root = volumes.iter().any(|v| {
-            v.volume_path.as_ref().map(|p| p.as_path() == std::path::Path::new("/")).unwrap_or(false)
+            v.volume_path
+                .as_ref()
+                .map(|p| p.as_path() == std::path::Path::new("/"))
+                .unwrap_or(false)
         });
         assert!(has_root, "Root volume should be detected");
     }
@@ -248,14 +251,19 @@ mod macos_tests {
     fn test_macos_volume_has_valid_metadata() {
         let monitor = MacOSDiskMonitor::new();
         let volumes = monitor.enumerate_volumes();
-        
+
         for volume in &volumes {
-            assert!(volume.volume_name.is_some() || volume.volume_path.is_some(),
-                "Volume should have either a name or path");
-            
+            assert!(
+                volume.volume_name.is_some() || volume.volume_path.is_some(),
+                "Volume should have either a name or path"
+            );
+
             if let Some(ref path) = volume.volume_path {
-                assert!(path.exists() || path.to_string_lossy().starts_with("/"),
-                    "Volume path should exist: {:?}", path);
+                assert!(
+                    path.exists() || path.to_string_lossy().starts_with("/"),
+                    "Volume path should exist: {:?}",
+                    path
+                );
             }
         }
     }
@@ -264,14 +272,17 @@ mod macos_tests {
     fn test_macos_root_volume_properties() {
         let monitor = MacOSDiskMonitor::new();
         let volumes = monitor.enumerate_volumes();
-        
+
         let root = volumes.iter().find(|v| {
-            v.volume_path.as_ref().map(|p| p.as_path() == std::path::Path::new("/")).unwrap_or(false)
+            v.volume_path
+                .as_ref()
+                .map(|p| p.as_path() == std::path::Path::new("/"))
+                .unwrap_or(false)
         });
-        
+
         assert!(root.is_some(), "Root volume should be found");
         let root = root.unwrap();
-        
+
         assert!(root.is_internal, "Root volume should be internal");
         assert!(!root.is_removable, "Root volume should not be removable");
         assert!(!root.is_ejectable, "Root volume should not be ejectable");
@@ -286,7 +297,7 @@ mod macos_tests {
             is_network: false,
             ..Default::default()
         };
-        
+
         assert_eq!(info.device_type(), DeviceType::InternalDrive);
     }
 
@@ -296,7 +307,7 @@ mod macos_tests {
             is_network: true,
             ..Default::default()
         };
-        
+
         assert_eq!(info.device_type(), DeviceType::NetworkDrive);
     }
 
@@ -307,7 +318,7 @@ mod macos_tests {
             is_removable: true,
             ..Default::default()
         };
-        
+
         assert_eq!(info.device_type(), DeviceType::UsbDrive);
     }
 
@@ -319,7 +330,7 @@ mod macos_tests {
             is_internal: false,
             ..Default::default()
         };
-        
+
         assert_eq!(info.device_type(), DeviceType::ExternalDrive);
     }
 
@@ -329,14 +340,14 @@ mod macos_tests {
             media_name: Some("DVD Drive".to_string()),
             ..Default::default()
         };
-        
+
         assert_eq!(info.device_type(), DeviceType::OpticalDrive);
     }
 
     #[test]
     fn test_macos_disk_info_default() {
         let info = DiskInfo::default();
-        
+
         assert!(info.bsd_name.is_empty());
         assert!(info.volume_name.is_none());
         assert!(info.volume_path.is_none());
@@ -357,45 +368,65 @@ mod macos_tests {
     fn test_macos_device_monitor_enumerate() {
         let mut monitor = DeviceMonitor::new();
         monitor.enumerate_macos_devices();
-        
-        assert!(!monitor.devices().is_empty(), "Should detect at least one device");
-        
+
+        assert!(
+            !monitor.devices().is_empty(),
+            "Should detect at least one device"
+        );
+
         for device in monitor.devices() {
             assert!(!device.name.is_empty(), "Device name should not be empty");
-            assert!(device.path.exists() || device.path.to_string_lossy().starts_with("/"),
-                "Device path should exist: {:?}", device.path);
+            assert!(
+                device.path.exists() || device.path.to_string_lossy().starts_with("/"),
+                "Device path should exist: {:?}",
+                device.path
+            );
         }
     }
 
     #[test]
     fn test_macos_volumes_path_exists() {
         let volumes_path = PathBuf::from("/Volumes");
-        assert!(volumes_path.exists(), "/Volumes directory should exist on macOS");
+        assert!(
+            volumes_path.exists(),
+            "/Volumes directory should exist on macOS"
+        );
     }
 
     #[test]
     fn test_macos_platform_adapter_enumerate() {
         use crate::models::platform_adapter::{get_platform_adapter, PlatformAdapter};
-        
+
         let adapter = get_platform_adapter();
         let devices = adapter.enumerate_devices();
-        
+
         assert!(!devices.is_empty(), "Should detect at least one device");
-        
+
         let has_root = devices.iter().any(|d| d.path == PathBuf::from("/"));
         assert!(has_root, "Root volume should be detected");
     }
 
     #[test]
     fn test_macos_platform_adapter_available_filesystems() {
-        use crate::models::platform_adapter::{get_platform_adapter, PlatformAdapter, FileSystemType};
-        
+        use crate::models::platform_adapter::{
+            get_platform_adapter, FileSystemType, PlatformAdapter,
+        };
+
         let adapter = get_platform_adapter();
         let filesystems = adapter.available_filesystems();
-        
-        assert!(filesystems.contains(&FileSystemType::Apfs), "APFS should be available");
-        assert!(filesystems.contains(&FileSystemType::HfsPlus), "HFS+ should be available");
-        assert!(filesystems.contains(&FileSystemType::ExFat), "exFAT should be available");
+
+        assert!(
+            filesystems.contains(&FileSystemType::Apfs),
+            "APFS should be available"
+        );
+        assert!(
+            filesystems.contains(&FileSystemType::HfsPlus),
+            "HFS+ should be available"
+        );
+        assert!(
+            filesystems.contains(&FileSystemType::ExFat),
+            "exFAT should be available"
+        );
     }
 }
 
@@ -476,10 +507,16 @@ fn test_smart_attribute_is_warning() {
 
 #[test]
 fn test_smart_attribute_standard_names() {
-    assert_eq!(SmartAttribute::get_standard_name(5), "Reallocated Sectors Count");
+    assert_eq!(
+        SmartAttribute::get_standard_name(5),
+        "Reallocated Sectors Count"
+    );
     assert_eq!(SmartAttribute::get_standard_name(9), "Power-On Hours");
     assert_eq!(SmartAttribute::get_standard_name(194), "Temperature");
-    assert_eq!(SmartAttribute::get_standard_name(197), "Current Pending Sector Count");
+    assert_eq!(
+        SmartAttribute::get_standard_name(197),
+        "Current Pending Sector Count"
+    );
     assert_eq!(SmartAttribute::get_standard_name(255), "Unknown Attribute");
 }
 
@@ -497,10 +534,31 @@ fn test_smart_data_default() {
 #[test]
 fn test_smart_data_from_attributes_healthy() {
     let attributes = vec![
-        SmartAttribute::new(5, "Reallocated Sectors Count".to_string(), 100, 100, 10, "0".to_string()),
-        SmartAttribute::new(9, "Power-On Hours".to_string(), 99, 99, 0, "1234".to_string()),
+        SmartAttribute::new(
+            5,
+            "Reallocated Sectors Count".to_string(),
+            100,
+            100,
+            10,
+            "0".to_string(),
+        ),
+        SmartAttribute::new(
+            9,
+            "Power-On Hours".to_string(),
+            99,
+            99,
+            0,
+            "1234".to_string(),
+        ),
         SmartAttribute::new(194, "Temperature".to_string(), 65, 50, 0, "35".to_string()),
-        SmartAttribute::new(197, "Current Pending Sector Count".to_string(), 100, 100, 0, "0".to_string()),
+        SmartAttribute::new(
+            197,
+            "Current Pending Sector Count".to_string(),
+            100,
+            100,
+            0,
+            "0".to_string(),
+        ),
     ];
 
     let data = SmartData::from_attributes(attributes);
@@ -515,8 +573,22 @@ fn test_smart_data_from_attributes_healthy() {
 #[test]
 fn test_smart_data_from_attributes_warning() {
     let attributes = vec![
-        SmartAttribute::new(5, "Reallocated Sectors Count".to_string(), 100, 100, 10, "5".to_string()),
-        SmartAttribute::new(197, "Current Pending Sector Count".to_string(), 100, 100, 0, "0".to_string()),
+        SmartAttribute::new(
+            5,
+            "Reallocated Sectors Count".to_string(),
+            100,
+            100,
+            10,
+            "5".to_string(),
+        ),
+        SmartAttribute::new(
+            197,
+            "Current Pending Sector Count".to_string(),
+            100,
+            100,
+            0,
+            "0".to_string(),
+        ),
     ];
 
     let data = SmartData::from_attributes(attributes);
@@ -528,8 +600,22 @@ fn test_smart_data_from_attributes_warning() {
 #[test]
 fn test_smart_data_from_attributes_critical() {
     let attributes = vec![
-        SmartAttribute::new(5, "Reallocated Sectors Count".to_string(), 100, 100, 10, "150".to_string()),
-        SmartAttribute::new(197, "Current Pending Sector Count".to_string(), 100, 100, 0, "20".to_string()),
+        SmartAttribute::new(
+            5,
+            "Reallocated Sectors Count".to_string(),
+            100,
+            100,
+            10,
+            "150".to_string(),
+        ),
+        SmartAttribute::new(
+            197,
+            "Current Pending Sector Count".to_string(),
+            100,
+            100,
+            0,
+            "20".to_string(),
+        ),
     ];
 
     let data = SmartData::from_attributes(attributes);
@@ -557,7 +643,10 @@ fn test_smart_data_health_summary() {
     assert_eq!(data.health_summary(), "Drive is healthy");
 
     data.health_status = HealthStatus::Critical;
-    assert_eq!(data.health_summary(), "Drive health critical - backup data immediately!");
+    assert_eq!(
+        data.health_summary(),
+        "Drive health critical - backup data immediately!"
+    );
 
     data.health_status = HealthStatus::Unknown;
     assert_eq!(data.health_summary(), "Health data unavailable");
@@ -570,8 +659,22 @@ fn test_smart_data_health_summary() {
 #[test]
 fn test_smart_data_get_attribute() {
     let attributes = vec![
-        SmartAttribute::new(5, "Reallocated Sectors Count".to_string(), 100, 100, 10, "0".to_string()),
-        SmartAttribute::new(9, "Power-On Hours".to_string(), 99, 99, 0, "1234".to_string()),
+        SmartAttribute::new(
+            5,
+            "Reallocated Sectors Count".to_string(),
+            100,
+            100,
+            10,
+            "0".to_string(),
+        ),
+        SmartAttribute::new(
+            9,
+            "Power-On Hours".to_string(),
+            99,
+            99,
+            0,
+            "1234".to_string(),
+        ),
     ];
 
     let data = SmartData::from_attributes(attributes);
@@ -779,7 +882,7 @@ mod property_tests {
             prop_assert_eq!(device.used_space(), device.total_space.saturating_sub(device.free_space));
 
             let usage = device.usage_percentage();
-            prop_assert!(usage >= 0.0 && usage <= 1.0);
+            prop_assert!((0.0..=1.0).contains(&usage));
         }
     }
 }

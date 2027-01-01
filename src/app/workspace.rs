@@ -10,19 +10,18 @@ use gpui::{
 };
 
 use crate::io::{SortKey, SortOrder};
+use crate::models::ConflictResolution;
+use crate::models::WindowManager;
 use crate::models::{
     current_theme, theme_colors, Device, DeviceId, FileSystem, GlobalSettings, GridConfig,
     IconCache, PlatformAdapter, SearchEngine, ShareManager, ThemeId, ViewMode,
 };
-#[cfg(not(test))]
-use crate::models::WindowManager;
 use crate::views::{
-    create_symbolic_link, ContextMenuAction, FileList, FileListView, FormatDialog, GridView,
-    GridViewComponent, PreviewView, QuickLookView, SearchInputView, SidebarView, SmartFolderDialog,
-    SmartFolderDialogAction, StatusBarAction, StatusBarView, SymlinkDialog, SymlinkDialogAction,
-    TerminalView, ThemePickerView, ToastManager, ToolAction, ConflictDialog, ConflictInfo,
+    create_symbolic_link, ConflictDialog, ConflictInfo, ContextMenuAction, FileList, FileListView,
+    FormatDialog, GridView, GridViewComponent, PreviewView, QuickLookView, SearchInputView,
+    SidebarView, SmartFolderDialog, SmartFolderDialogAction, StatusBarAction, StatusBarView,
+    SymlinkDialog, SymlinkDialogAction, TerminalView, ThemePickerView, ToastManager, ToolAction,
 };
-use crate::models::ConflictResolution;
 use adabraka_ui::components::input::{Input, InputEvent, InputState};
 
 actions!(
@@ -54,7 +53,6 @@ fn copy_dir_recursive_async(src: &PathBuf, dst: &PathBuf) -> std::io::Result<()>
     Ok(())
 }
 
-
 #[derive(Clone)]
 pub enum DialogState {
     None,
@@ -62,7 +60,6 @@ pub enum DialogState {
     NewFolder { name: String },
     Rename { path: PathBuf, name: String },
 }
-
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ClipboardOperation {
@@ -118,11 +115,9 @@ pub struct Workspace {
 }
 
 impl Workspace {
-
     pub fn current_path(&self) -> &PathBuf {
         &self.current_path
     }
-
 
     pub fn open_new_window(path: PathBuf, cx: &mut App) {
         if cx.has_global::<WindowManager>() {
@@ -132,41 +127,30 @@ impl Workspace {
         }
     }
 
-
     pub fn open_new_window_here(&self, cx: &mut App) {
         Self::open_new_window(self.current_path.clone(), cx);
     }
-
 
     fn get_or_create_terminal(&mut self, cx: &mut Context<Self>) -> Entity<TerminalView> {
         let tab_id = self.tab_bar.read(cx).tab_state().active_tab_id();
         if let Some(terminal) = self.terminals.get(&tab_id) {
             terminal.clone()
         } else {
-            let path = self.current_path.clone();
-            let terminal = cx.new(|cx| TerminalView::new(cx).with_working_directory(path));
+            let terminal = cx.new(TerminalView::new);
             self.terminals.insert(tab_id, terminal.clone());
             terminal
         }
     }
-
 
     fn active_terminal(&self, cx: &Context<Self>) -> Option<Entity<TerminalView>> {
         let tab_id = self.tab_bar.read(cx).tab_state().active_tab_id();
         self.terminals.get(&tab_id).cloned()
     }
 
-
-    fn create_terminal_for_tab(
-        &mut self,
-        tab_id: crate::models::TabId,
-        path: PathBuf,
-        cx: &mut Context<Self>,
-    ) {
-        let terminal = cx.new(|cx| TerminalView::new(cx).with_working_directory(path));
-        self.terminals.insert(tab_id, terminal);
+    fn show_terminal(&mut self, cx: &mut Context<Self>) {
+        let terminal = self.get_or_create_terminal(cx);
+        terminal.update(cx, |view, cx| view.show(self.current_path.clone(), cx));
     }
-
 
     fn remove_terminal_for_tab(&mut self, tab_id: crate::models::TabId) {
         self.terminals.remove(&tab_id);
@@ -174,7 +158,6 @@ impl Workspace {
 }
 
 impl Workspace {
-
     pub fn register_key_bindings(cx: &mut App) {
         cx.bind_keys([
             KeyBinding::new("cmd-t", NewTab, Some("Workspace")),
@@ -216,13 +199,13 @@ impl Workspace {
             let _ = share_manager.refresh_shares();
 
             let mut cached_entries = file_system.entries().to_vec();
-            
+
             for entry in cached_entries.iter_mut() {
                 if entry.is_dir {
                     entry.is_shared = share_manager.is_shared(&entry.path);
                 }
             }
-            
+
             let mut file_list_inner = FileList::new();
             file_list_inner.set_entries(cached_entries.clone());
             file_list_inner.set_viewport_height(600.0);
@@ -269,16 +252,11 @@ impl Workspace {
                 status_bar_view
             });
 
-            let initial_terminal =
-                cx.new(|cx| TerminalView::new(cx).with_working_directory(initial_path.clone()));
-            let mut terminals = HashMap::new();
-            terminals.insert(crate::models::TabId::new(0), initial_terminal);
+            let quick_look = cx.new(QuickLookView::new);
 
-            let quick_look = cx.new(|cx| QuickLookView::new(cx));
+            let toast_manager = cx.new(ToastManager::new);
 
-            let toast_manager = cx.new(|cx| ToastManager::new(cx));
-
-            let smart_folder_dialog = cx.new(|cx| SmartFolderDialog::new(cx));
+            let smart_folder_dialog = cx.new(SmartFolderDialog::new);
 
             let sidebar_for_file_list = sidebar.clone();
             let status_bar_for_file_list = status_bar.clone();
@@ -441,12 +419,12 @@ impl Workspace {
                 if let Some(closed_tab_id) = tab_bar.update(cx, |view, _| view.take_pending_close())
                 {
                     workspace.remove_terminal_for_tab(closed_tab_id);
+                    let path = tab_bar.read(cx).active_path().to_path_buf();
+                    workspace.load_directory(path, cx);
                 }
 
                 if tab_bar.update(cx, |view, _| view.take_pending_new_tab()) {
-                    let tab_id = workspace.tab_bar.read(cx).tab_state().active_tab_id();
                     let path = workspace.tab_bar.read(cx).active_path().to_path_buf();
-                    workspace.create_terminal_for_tab(tab_id, path.clone(), cx);
                     workspace.load_directory(path, cx);
                 }
             })
@@ -463,7 +441,7 @@ impl Workspace {
                 preview: None,
                 theme_picker,
                 status_bar,
-                terminals,
+                terminals: HashMap::new(),
                 quick_look,
                 toast_manager,
                 tab_bar,
@@ -502,7 +480,7 @@ impl Workspace {
     }
 
     fn open_dialog(&mut self, is_file: bool, cx: &mut Context<Self>) {
-        let input_state = cx.new(|cx| InputState::new(cx));
+        let input_state = cx.new(InputState::new);
 
         cx.subscribe(
             &input_state,
@@ -569,8 +547,11 @@ impl Workspace {
                 self.refresh_current_directory(cx);
             }
             ToolAction::OpenTerminalHere => {
-                self.is_terminal_open = true;
-                cx.notify();
+                if self.is_terminal_open {
+                    self.show_terminal(cx);
+                } else {
+                    self.toggle_terminal(cx);
+                }
             }
             ToolAction::ToggleHiddenFiles => {
                 let show_hidden = self.sidebar.read(cx).show_hidden_files();
@@ -658,7 +639,11 @@ impl Workspace {
     }
 
     fn handle_device_eject(&mut self, device_id: DeviceId, cx: &mut Context<Self>) {
-        let device_info = self.sidebar.read(cx).devices().iter()
+        let device_info = self
+            .sidebar
+            .read(cx)
+            .devices()
+            .iter()
             .find(|d| d.id == device_id)
             .map(|d| (d.name.clone(), d.path.clone()));
 
@@ -704,8 +689,11 @@ impl Workspace {
     }
 
     fn handle_device_mount(&mut self, device_path: PathBuf, cx: &mut Context<Self>) {
-        let disk_id = device_path.to_string_lossy().trim_start_matches("/dev/").to_string();
-        
+        let disk_id = device_path
+            .to_string_lossy()
+            .trim_start_matches("/dev/")
+            .to_string();
+
         self.toast_manager.update(cx, |toast, cx| {
             toast.show_info(format!("Mounting {}...", disk_id), cx);
         });
@@ -719,7 +707,7 @@ impl Workspace {
             match output {
                 Ok(result) if result.status.success() => {
                     std::thread::sleep(std::time::Duration::from_millis(500));
-                    
+
                     self.sidebar.update(cx, |view, cx| {
                         view.refresh_devices(cx);
                     });
@@ -832,7 +820,12 @@ impl Workspace {
             FileSystemType::HfsPlus => "HFS+",
             FileSystemType::Fat32 => "FAT32",
             FileSystemType::ExFat => "ExFAT",
-            _ => return Err(format!("Filesystem {:?} not supported on macOS", options.filesystem)),
+            _ => {
+                return Err(format!(
+                    "Filesystem {:?} not supported on macOS",
+                    options.filesystem
+                ))
+            }
         };
 
         let label = if options.label.is_empty() {
@@ -885,7 +878,12 @@ impl Workspace {
             FileSystemType::Fat32 => "FAT32",
             FileSystemType::ExFat => "EXFAT",
             FileSystemType::ReFS => "REFS",
-            _ => return Err(format!("Filesystem {:?} not supported on Windows", options.filesystem)),
+            _ => {
+                return Err(format!(
+                    "Filesystem {:?} not supported on Windows",
+                    options.filesystem
+                ))
+            }
         };
 
         let mut args = vec![
@@ -931,7 +929,12 @@ impl Workspace {
             FileSystemType::ExFat => "mkfs.exfat",
             FileSystemType::Btrfs => "mkfs.btrfs",
             FileSystemType::Xfs => "mkfs.xfs",
-            _ => return Err(format!("Filesystem {:?} not supported on Linux", options.filesystem)),
+            _ => {
+                return Err(format!(
+                    "Filesystem {:?} not supported on Linux",
+                    options.filesystem
+                ))
+            }
         };
 
         let path_str = device_path.to_string_lossy();
@@ -1008,8 +1011,7 @@ impl Workspace {
                     }
                 }
             }
-            ContextMenuAction::OpenWith(_path) => {
-            }
+            ContextMenuAction::OpenWith(_path) => {}
             ContextMenuAction::OpenWithApp {
                 file_path,
                 app_path,
@@ -1547,7 +1549,11 @@ impl Workspace {
         cx.notify();
     }
 
-    fn handle_symlink_dialog_action(&mut self, action: SymlinkDialogAction, cx: &mut Context<Self>) {
+    fn handle_symlink_dialog_action(
+        &mut self,
+        action: SymlinkDialogAction,
+        cx: &mut Context<Self>,
+    ) {
         match action {
             SymlinkDialogAction::Create { target, link_path } => {
                 let link_name = link_path
@@ -1626,48 +1632,50 @@ impl Workspace {
         let toast_manager = self.toast_manager.clone();
 
         cx.spawn(async move |workspace, cx| {
-            let result = cx.background_executor().spawn(async move {
-                #[cfg(target_os = "windows")]
-                {
-                    let adapter = crate::models::WindowsAdapter::new();
-                    adapter.mount_image(&path)
-                }
-                #[cfg(target_os = "macos")]
-                {
-                    let adapter = crate::models::MacOSAdapter::new();
-                    adapter.mount_image(&path)
-                }
-                #[cfg(target_os = "linux")]
-                {
-                    let adapter = crate::models::LinuxAdapter::new();
-                    adapter.mount_image(&path)
-                }
-                #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-                {
-                    Err(crate::models::PlatformError::PlatformNotSupported(
-                        "Disk image mounting not supported on this platform".to_string()
-                    ))
-                }
-            }).await;
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    #[cfg(target_os = "windows")]
+                    {
+                        let adapter = crate::models::WindowsAdapter::new();
+                        adapter.mount_image(&path)
+                    }
+                    #[cfg(target_os = "macos")]
+                    {
+                        let adapter = crate::models::MacOSAdapter::new();
+                        adapter.mount_image(&path)
+                    }
+                    #[cfg(target_os = "linux")]
+                    {
+                        let adapter = crate::models::LinuxAdapter::new();
+                        adapter.mount_image(&path)
+                    }
+                    #[cfg(not(any(
+                        target_os = "windows",
+                        target_os = "macos",
+                        target_os = "linux"
+                    )))]
+                    {
+                        Err(crate::models::PlatformError::PlatformNotSupported(
+                            "Disk image mounting not supported on this platform".to_string(),
+                        ))
+                    }
+                })
+                .await;
 
-            let _ = cx.update(|cx| {
-                match result {
-                    Ok(mount_point) => {
-                        toast_manager.update(cx, |toast, cx| {
-                            toast.show_success(
-                                format!("Mounted at {}", mount_point.display()),
-                                cx,
-                            );
-                        });
-                        let _ = workspace.update(cx, |ws, cx| {
-                            ws.navigate_to(mount_point, cx);
-                        });
-                    }
-                    Err(e) => {
-                        toast_manager.update(cx, |toast, cx| {
-                            toast.show_error(format!("Failed to mount: {}", e), cx);
-                        });
-                    }
+            let _ = cx.update(|cx| match result {
+                Ok(mount_point) => {
+                    toast_manager.update(cx, |toast, cx| {
+                        toast.show_success(format!("Mounted at {}", mount_point.display()), cx);
+                    });
+                    let _ = workspace.update(cx, |ws, cx| {
+                        ws.navigate_to(mount_point, cx);
+                    });
+                }
+                Err(e) => {
+                    toast_manager.update(cx, |toast, cx| {
+                        toast.show_error(format!("Failed to mount: {}", e), cx);
+                    });
                 }
             });
         })
@@ -1688,52 +1696,57 @@ impl Workspace {
         let toast_manager = self.toast_manager.clone();
 
         cx.spawn(async move |workspace, cx| {
-            let result = cx.background_executor().spawn({
-                let mount_point = mount_point.clone();
-                async move {
-                    #[cfg(target_os = "windows")]
-                    {
-                        let adapter = crate::models::WindowsAdapter::new();
-                        adapter.unmount_image(&mount_point)
+            let result = cx
+                .background_executor()
+                .spawn({
+                    let mount_point = mount_point.clone();
+                    async move {
+                        #[cfg(target_os = "windows")]
+                        {
+                            let adapter = crate::models::WindowsAdapter::new();
+                            adapter.unmount_image(&mount_point)
+                        }
+                        #[cfg(target_os = "macos")]
+                        {
+                            let adapter = crate::models::MacOSAdapter::new();
+                            adapter.unmount_image(&mount_point)
+                        }
+                        #[cfg(target_os = "linux")]
+                        {
+                            let adapter = crate::models::LinuxAdapter::new();
+                            adapter.unmount_image(&mount_point)
+                        }
+                        #[cfg(not(any(
+                            target_os = "windows",
+                            target_os = "macos",
+                            target_os = "linux"
+                        )))]
+                        {
+                            Err(crate::models::PlatformError::PlatformNotSupported(
+                                "Disk image unmounting not supported on this platform".to_string(),
+                            ))
+                        }
                     }
-                    #[cfg(target_os = "macos")]
-                    {
-                        let adapter = crate::models::MacOSAdapter::new();
-                        adapter.unmount_image(&mount_point)
-                    }
-                    #[cfg(target_os = "linux")]
-                    {
-                        let adapter = crate::models::LinuxAdapter::new();
-                        adapter.unmount_image(&mount_point)
-                    }
-                    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-                    {
-                        Err(crate::models::PlatformError::PlatformNotSupported(
-                            "Disk image unmounting not supported on this platform".to_string()
-                        ))
-                    }
-                }
-            }).await;
+                })
+                .await;
 
-            let _ = cx.update(|cx| {
-                match result {
-                    Ok(()) => {
-                        toast_manager.update(cx, |toast, cx| {
-                            toast.show_success(format!("{} unmounted successfully", name), cx);
-                        });
-                        let _ = workspace.update(cx, |ws, cx| {
-                            if ws.current_path.starts_with(&mount_point) {
-                                if let Some(parent) = mount_point.parent() {
-                                    ws.navigate_to(parent.to_path_buf(), cx);
-                                }
+            let _ = cx.update(|cx| match result {
+                Ok(()) => {
+                    toast_manager.update(cx, |toast, cx| {
+                        toast.show_success(format!("{} unmounted successfully", name), cx);
+                    });
+                    let _ = workspace.update(cx, |ws, cx| {
+                        if ws.current_path.starts_with(&mount_point) {
+                            if let Some(parent) = mount_point.parent() {
+                                ws.navigate_to(parent.to_path_buf(), cx);
                             }
-                        });
-                    }
-                    Err(e) => {
-                        toast_manager.update(cx, |toast, cx| {
-                            toast.show_error(format!("Failed to unmount: {}", e), cx);
-                        });
-                    }
+                        }
+                    });
+                }
+                Err(e) => {
+                    toast_manager.update(cx, |toast, cx| {
+                        toast.show_error(format!("Failed to unmount: {}", e), cx);
+                    });
                 }
             });
         })
@@ -1795,7 +1808,11 @@ impl Workspace {
     }
 
     #[cfg(target_os = "macos")]
-    fn execute_create_bootable(&self, iso_path: &PathBuf, device_path: &PathBuf) -> Result<(), String> {
+    fn execute_create_bootable(
+        &self,
+        iso_path: &PathBuf,
+        device_path: &PathBuf,
+    ) -> Result<(), String> {
         let device_str = device_path.to_string_lossy();
         let raw_device = if device_str.contains("disk") {
             device_str.replace("/dev/disk", "/dev/rdisk")
@@ -1837,12 +1854,20 @@ impl Workspace {
     }
 
     #[cfg(target_os = "windows")]
-    fn execute_create_bootable(&self, iso_path: &PathBuf, device_path: &PathBuf) -> Result<(), String> {
+    fn execute_create_bootable(
+        &self,
+        iso_path: &PathBuf,
+        device_path: &PathBuf,
+    ) -> Result<(), String> {
         Err("Creating bootable USB on Windows requires administrator privileges. Please use a tool like Rufus.".to_string())
     }
 
     #[cfg(target_os = "linux")]
-    fn execute_create_bootable(&self, iso_path: &PathBuf, device_path: &PathBuf) -> Result<(), String> {
+    fn execute_create_bootable(
+        &self,
+        iso_path: &PathBuf,
+        device_path: &PathBuf,
+    ) -> Result<(), String> {
         let device_str = device_path.to_string_lossy();
 
         let umount_output = std::process::Command::new("umount")
@@ -1870,7 +1895,11 @@ impl Workspace {
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-    fn execute_create_bootable(&self, _iso_path: &PathBuf, _device_path: &PathBuf) -> Result<(), String> {
+    fn execute_create_bootable(
+        &self,
+        _iso_path: &PathBuf,
+        _device_path: &PathBuf,
+    ) -> Result<(), String> {
         Err("Creating bootable USB is not supported on this platform".to_string())
     }
 
@@ -1934,47 +1963,38 @@ impl Workspace {
                 }
             })
             .join()
-            .unwrap_or_else(|_| {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    "Thread panic",
-                ))
-            });
+            .unwrap_or_else(|_| Err(std::io::Error::other("Thread panic")));
 
-            let _ = this.update(cx, |workspace, cx| {
-                match result {
-                    Ok(()) => {
-                        if is_move {
-                            let _ = if source_path.is_dir() {
-                                fs::remove_dir_all(&source_path)
-                            } else {
-                                fs::remove_file(&source_path)
-                            };
-                            workspace.toast_manager.update(cx, |toast, cx| {
-                                toast.show_success(format!("Moved: {}", name), cx);
-                            });
+            let _ = this.update(cx, |workspace, cx| match result {
+                Ok(()) => {
+                    if is_move {
+                        let _ = if source_path.is_dir() {
+                            fs::remove_dir_all(&source_path)
                         } else {
-                            workspace.toast_manager.update(cx, |toast, cx| {
-                                toast.show_success(format!("Copied: {}", name), cx);
-                            });
-                        }
-                        workspace.refresh_current_directory(cx);
-                    }
-                    Err(e) => {
+                            fs::remove_file(&source_path)
+                        };
                         workspace.toast_manager.update(cx, |toast, cx| {
-                            toast.show_error(format!("Failed: {}", e), cx);
+                            toast.show_success(format!("Moved: {}", name), cx);
                         });
-                        if is_move {
-                            workspace.clipboard =
-                                Some(ClipboardOperation::Cut(source_path.clone()));
-                        } else {
-                            workspace.clipboard =
-                                Some(ClipboardOperation::Copy(source_path.clone()));
-                        }
-                        workspace.sidebar.update(cx, |view, _| {
-                            view.set_has_clipboard(true);
+                    } else {
+                        workspace.toast_manager.update(cx, |toast, cx| {
+                            toast.show_success(format!("Copied: {}", name), cx);
                         });
                     }
+                    workspace.refresh_current_directory(cx);
+                }
+                Err(e) => {
+                    workspace.toast_manager.update(cx, |toast, cx| {
+                        toast.show_error(format!("Failed: {}", e), cx);
+                    });
+                    if is_move {
+                        workspace.clipboard = Some(ClipboardOperation::Cut(source_path.clone()));
+                    } else {
+                        workspace.clipboard = Some(ClipboardOperation::Copy(source_path.clone()));
+                    }
+                    workspace.sidebar.update(cx, |view, _| {
+                        view.set_has_clipboard(true);
+                    });
                 }
             });
         })
@@ -2105,20 +2125,24 @@ impl Workspace {
         let conflict_info = ConflictInfo::new(source.clone(), destination.clone());
         let remaining = self.pending_conflicts.len();
 
-        let dialog = cx.new(|_cx| {
-            ConflictDialog::new(conflict_info, remaining)
-        });
+        let dialog = cx.new(|_cx| ConflictDialog::new(conflict_info, remaining));
 
         self.pending_conflicts.push((source, destination));
         self.conflict_dialog = Some(dialog);
 
         if is_move {
             self.clipboard = Some(ClipboardOperation::Cut(
-                self.pending_conflicts.last().map(|(s, _)| s.clone()).unwrap_or_default()
+                self.pending_conflicts
+                    .last()
+                    .map(|(s, _)| s.clone())
+                    .unwrap_or_default(),
             ));
         } else {
             self.clipboard = Some(ClipboardOperation::Copy(
-                self.pending_conflicts.last().map(|(s, _)| s.clone()).unwrap_or_default()
+                self.pending_conflicts
+                    .last()
+                    .map(|(s, _)| s.clone())
+                    .unwrap_or_default(),
             ));
         }
 
@@ -2185,7 +2209,13 @@ impl Workspace {
         }
     }
 
-    fn execute_paste(&mut self, source: PathBuf, destination: PathBuf, is_move: bool, cx: &mut Context<Self>) {
+    fn execute_paste(
+        &mut self,
+        source: PathBuf,
+        destination: PathBuf,
+        is_move: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.clipboard = None;
 
         self.copy_move_mode = false;
@@ -2216,12 +2246,7 @@ impl Workspace {
                 }
             })
             .join()
-            .unwrap_or_else(|_| {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    "Thread panic",
-                ))
-            });
+            .unwrap_or_else(|_| Err(std::io::Error::other("Thread panic")));
 
             let _ = this.update(cx, |workspace, cx| match result {
                 Ok(()) => {
@@ -2283,7 +2308,7 @@ impl Workspace {
     fn is_source_newer(&self, source: &PathBuf, dest: &PathBuf) -> bool {
         let source_time = source.metadata().and_then(|m| m.modified()).ok();
         let dest_time = dest.metadata().and_then(|m| m.modified()).ok();
-        
+
         match (source_time, dest_time) {
             (Some(s), Some(d)) => s > d,
             _ => true,
@@ -2293,14 +2318,19 @@ impl Workspace {
     fn is_source_larger(&self, source: &PathBuf, dest: &PathBuf) -> bool {
         let source_size = source.metadata().map(|m| m.len()).ok();
         let dest_size = dest.metadata().map(|m| m.len()).ok();
-        
+
         match (source_size, dest_size) {
             (Some(s), Some(d)) => s > d,
             _ => true,
         }
     }
 
-    pub fn resolve_conflict(&mut self, resolution: ConflictResolution, apply_to_all: bool, cx: &mut Context<Self>) {
+    pub fn resolve_conflict(
+        &mut self,
+        resolution: ConflictResolution,
+        apply_to_all: bool,
+        cx: &mut Context<Self>,
+    ) {
         if apply_to_all {
             self.conflict_apply_to_all = Some(resolution);
         }
@@ -2331,7 +2361,7 @@ impl Workspace {
         });
 
         cx.spawn(async move |this, cx| {
-            let result = std::thread::spawn(|| crate::models::empty_trash())
+            let result = std::thread::spawn(crate::models::empty_trash)
                 .join()
                 .unwrap_or_else(|_| Err("Thread panic".to_string()));
 
@@ -2433,7 +2463,6 @@ impl Workspace {
         cx.notify();
     }
 
-
     fn load_directory(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let start = Instant::now();
         let show_hidden = self.show_hidden_files;
@@ -2454,9 +2483,9 @@ impl Workspace {
         });
 
         let mut entries = self.file_system.read(cx).entries().to_vec();
-        
+
         self.update_share_status_on_entries(&mut entries);
-        
+
         self.cached_entries = entries.clone();
         self.current_path = path.clone();
 
@@ -2484,6 +2513,9 @@ impl Workspace {
             view.set_current_directory(&path, cx);
         });
 
+        if self.is_terminal_open {
+            self.show_terminal(cx);
+        }
         cx.notify();
     }
 
@@ -2514,9 +2546,9 @@ impl Workspace {
         });
 
         let mut entries = self.file_system.read(cx).entries().to_vec();
-        
+
         self.update_share_status_on_entries(&mut entries);
-        
+
         self.cached_entries = entries.clone();
 
         self.search_input.update(cx, |view, cx| {
@@ -2556,13 +2588,8 @@ impl Workspace {
             view.set_current_directory(&path, cx);
         });
 
-        if self.is_terminal_open {
-            if let Some(terminal) = self.active_terminal(cx) {
-                let terminal_path = path.clone();
-                terminal.update(cx, |terminal, _| {
-                    terminal.change_directory(terminal_path);
-                });
-            }
+        if let Some(terminal) = self.active_terminal(cx) {
+            terminal.update(cx, |view, _| view.set_working_directory(path));
         }
 
         cx.notify();
@@ -2593,9 +2620,9 @@ impl Workspace {
                 });
 
                 let mut entries = self.file_system.read(cx).entries().to_vec();
-                
+
                 self.update_share_status_on_entries(&mut entries);
-                
+
                 self.cached_entries = entries.clone();
 
                 self.search_input.update(cx, |view, cx| {
@@ -2628,13 +2655,8 @@ impl Workspace {
                     view.set_current_directory(&prev_path, cx);
                 });
 
-                if self.is_terminal_open {
-                    if let Some(terminal) = self.active_terminal(cx) {
-                        let terminal_path = prev_path.clone();
-                        terminal.update(cx, |terminal, _| {
-                            terminal.change_directory(terminal_path);
-                        });
-                    }
+                if let Some(terminal) = self.active_terminal(cx) {
+                    terminal.update(cx, |view, _| view.set_working_directory(prev_path));
                 }
 
                 cx.notify();
@@ -2648,7 +2670,6 @@ impl Workspace {
         }
     }
 
-
     fn update_share_status_on_entries(&mut self, entries: &mut Vec<crate::models::FileEntry>) {
         for entry in entries.iter_mut() {
             if entry.is_dir {
@@ -2661,21 +2682,7 @@ impl Workspace {
         self.is_terminal_open = !self.is_terminal_open;
 
         if self.is_terminal_open {
-            let terminal = self.get_or_create_terminal(cx);
-            let current_path = self.current_path.clone();
-            terminal.update(cx, |terminal, _| {
-                terminal.set_working_directory(current_path);
-                terminal.set_visible(true);
-                if !terminal.is_running() {
-                    let _ = terminal.start();
-                }
-            });
-        } else {
-            if let Some(terminal) = self.active_terminal(cx) {
-                terminal.update(cx, |terminal, _| {
-                    terminal.set_visible(false);
-                });
-            }
+            self.show_terminal(cx);
         }
 
         self.status_bar.update(cx, |view, cx| {
@@ -2794,7 +2801,6 @@ impl Workspace {
         }
     }
 
-
     fn get_selected_entry(&self, cx: &mut Context<Self>) -> Option<crate::models::FileEntry> {
         match self.view_mode {
             ViewMode::List | ViewMode::Details => {
@@ -2809,7 +2815,6 @@ impl Workspace {
             }
         }
     }
-
 
     fn update_preview_for_selection(&mut self, _cx: &mut Context<Self>) {
         // Preview panel disabled for now
@@ -2826,8 +2831,9 @@ impl Workspace {
         if self.tabs_enabled {
             let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
             self.tab_bar.update(cx, |view, cx| {
-                view.open_tab(home, cx);
+                view.open_tab(home.clone(), cx);
             });
+            self.load_directory(home, cx);
         } else {
             let path = self.current_path.clone();
             cx.defer(move |cx| {
@@ -2844,6 +2850,8 @@ impl Workspace {
         if self.tabs_enabled {
             let tab_count = self.tab_bar.read(cx).tab_count();
             if tab_count > 1 {
+                let id = self.tab_bar.read(cx).tab_state().active_tab_id();
+                self.remove_terminal_for_tab(id);
                 self.tab_bar.update(cx, |view, cx| {
                     view.tab_state_mut().close_active_tab();
                     cx.notify();
@@ -2858,7 +2866,6 @@ impl Workspace {
         }
     }
 
-
     fn handle_toggle_terminal(
         &mut self,
         _: &ToggleTerminal,
@@ -2867,7 +2874,6 @@ impl Workspace {
     ) {
         self.toggle_terminal(cx);
     }
-
 
     fn handle_focus_search(
         &mut self,
@@ -3200,7 +3206,11 @@ impl Workspace {
                 this.child(self.render_destination_pane(cx))
             })
             .when(!self.copy_move_mode, |this| {
-                this.children(self.preview.clone().map(|p| self.render_preview_pane(p, cx)))
+                this.children(
+                    self.preview
+                        .clone()
+                        .map(|p| self.render_preview_pane(p, cx)),
+                )
             })
     }
 
@@ -3293,7 +3303,11 @@ impl Workspace {
             .child(self.render_breadcrumbs(cx))
     }
 
-    fn render_toolbar_right(&self, is_terminal_open: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_toolbar_right(
+        &self,
+        is_terminal_open: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = theme_colors();
         let is_grid = matches!(self.view_mode, ViewMode::Grid);
         let is_trash = crate::models::is_trash_path(&self.current_path);
@@ -3303,15 +3317,27 @@ impl Workspace {
             .items_center()
             .gap(px(crate::models::toolbar::BUTTON_GAP))
             .child(self.render_terminal_button(is_terminal_open, cx))
-            .child(div().h(px(20.0)).w(px(1.0)).bg(theme.border_subtle).mx(px(crate::models::toolbar::BUTTON_GAP)))
+            .child(
+                div()
+                    .h(px(20.0))
+                    .w(px(1.0))
+                    .bg(theme.border_subtle)
+                    .mx(px(crate::models::toolbar::BUTTON_GAP)),
+            )
             .child(self.render_copy_button())
             .child(self.render_trash_button())
-            .when(is_trash, |this| this.child(self.render_empty_trash_button(cx)))
+            .when(is_trash, |this| {
+                this.child(self.render_empty_trash_button(cx))
+            })
             .child(div().h(px(16.0)).w(px(1.0)).bg(theme.border_subtle).mx_2())
             .child(self.render_view_mode_toggle(is_grid, cx))
     }
 
-    fn render_terminal_button(&self, is_terminal_open: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_terminal_button(
+        &self,
+        is_terminal_open: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = theme_colors();
 
         div()
@@ -3334,7 +3360,11 @@ impl Workspace {
                 svg()
                     .path("assets/icons/terminal.svg")
                     .size(px(18.0))
-                    .text_color(if is_terminal_open { theme.accent_primary } else { theme.text_muted }),
+                    .text_color(if is_terminal_open {
+                        theme.accent_primary
+                    } else {
+                        theme.text_muted
+                    }),
             )
     }
 
@@ -3424,7 +3454,11 @@ impl Workspace {
                         svg()
                             .path("assets/icons/grid-2x2.svg")
                             .size(px(14.0))
-                            .text_color(if is_grid { theme.text_primary } else { theme.text_muted }),
+                            .text_color(if is_grid {
+                                theme.text_primary
+                            } else {
+                                theme.text_muted
+                            }),
                     ),
             )
             .child(
@@ -3444,7 +3478,11 @@ impl Workspace {
                         svg()
                             .path("assets/icons/list.svg")
                             .size(px(14.0))
-                            .text_color(if !is_grid { theme.text_primary } else { theme.text_muted }),
+                            .text_color(if !is_grid {
+                                theme.text_primary
+                            } else {
+                                theme.text_muted
+                            }),
                     ),
             )
     }
@@ -3510,7 +3548,11 @@ impl Workspace {
             })
     }
 
-    fn render_preview_pane(&self, preview: Entity<PreviewView>, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_preview_pane(
+        &self,
+        preview: Entity<PreviewView>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = theme_colors();
         let preview_width = self.preview_width;
 
@@ -3952,7 +3994,9 @@ impl Workspace {
         let theme = theme_colors();
         let overlay_bg = gpui::rgba(0x00000099);
 
-        let (source, destination) = self.pending_conflicts.last()
+        let (source, destination) = self
+            .pending_conflicts
+            .last()
             .cloned()
             .unwrap_or_else(|| (PathBuf::new(), PathBuf::new()));
 
@@ -4105,15 +4149,9 @@ impl Workspace {
                                         .items_center()
                                         .justify_center(),
                                 )
-                                .child(
-                                    div()
-                                        .text_sm()
-                                        .text_color(theme.text_secondary)
-                                        .child(format!(
-                                            "Apply to all {} remaining conflicts",
-                                            remaining
-                                        )),
-                                ),
+                                .child(div().text_sm().text_color(theme.text_secondary).child(
+                                    format!("Apply to all {} remaining conflicts", remaining),
+                                )),
                         )
                     })
                     .child(
@@ -4130,9 +4168,16 @@ impl Workspace {
                                     .rounded_md()
                                     .cursor_pointer()
                                     .hover(|s| s.bg(theme.bg_hover))
-                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _window, cx| {
-                                        this.resolve_conflict(ConflictResolution::Skip, false, cx);
-                                    }))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _window, cx| {
+                                            this.resolve_conflict(
+                                                ConflictResolution::Skip,
+                                                false,
+                                                cx,
+                                            );
+                                        }),
+                                    )
                                     .child(
                                         div()
                                             .text_sm()
@@ -4149,9 +4194,16 @@ impl Workspace {
                                     .rounded_md()
                                     .cursor_pointer()
                                     .hover(|s| s.bg(theme.bg_hover))
-                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _window, cx| {
-                                        this.resolve_conflict(ConflictResolution::KeepBoth, false, cx);
-                                    }))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _window, cx| {
+                                            this.resolve_conflict(
+                                                ConflictResolution::KeepBoth,
+                                                false,
+                                                cx,
+                                            );
+                                        }),
+                                    )
                                     .child(
                                         div()
                                             .text_sm()
@@ -4168,9 +4220,16 @@ impl Workspace {
                                     .rounded_md()
                                     .cursor_pointer()
                                     .hover(|s| s.bg(theme.accent_secondary))
-                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _window, cx| {
-                                        this.resolve_conflict(ConflictResolution::Replace, false, cx);
-                                    }))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _window, cx| {
+                                            this.resolve_conflict(
+                                                ConflictResolution::Replace,
+                                                false,
+                                                cx,
+                                            );
+                                        }),
+                                    )
                                     .child(
                                         div()
                                             .text_sm()
@@ -4187,9 +4246,12 @@ impl Workspace {
                                     .rounded_md()
                                     .cursor_pointer()
                                     .hover(|s| s.opacity(0.9))
-                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _window, cx| {
-                                        this.cancel_conflict_dialog(cx);
-                                    }))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _window, cx| {
+                                            this.cancel_conflict_dialog(cx);
+                                        }),
+                                    )
                                     .child(
                                         div()
                                             .text_sm()
@@ -4220,12 +4282,7 @@ impl Workspace {
                 }),
             )
             .when_some(self.symlink_dialog.clone(), |this, dialog| {
-                this.child(
-                    div()
-                        .id("symlink-dialog-content")
-                        .occlude()
-                        .child(dialog),
-                )
+                this.child(div().id("symlink-dialog-content").occlude().child(dialog))
             })
     }
 
@@ -4334,12 +4391,17 @@ impl Workspace {
                                                 .hover(|s| s.bg(theme.bg_hover))
                                                 .text_sm()
                                                 .text_color(theme.text_primary)
-                                                .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| {
-                                                    if let Some((_, dialog, _)) = &mut view.format_dialog {
-                                                        dialog.cancel_confirmation();
-                                                    }
-                                                    cx.notify();
-                                                }))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|view, _, _, cx| {
+                                                        if let Some((_, dialog, _)) =
+                                                            &mut view.format_dialog
+                                                        {
+                                                            dialog.cancel_confirmation();
+                                                        }
+                                                        cx.notify();
+                                                    }),
+                                                )
                                                 .child("Cancel"),
                                         )
                                         .child(
@@ -4353,9 +4415,12 @@ impl Workspace {
                                                 .hover(|s| s.opacity(0.9))
                                                 .text_sm()
                                                 .text_color(theme.text_inverse)
-                                                .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| {
-                                                    view.handle_format_confirm(cx);
-                                                }))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|view, _, _, cx| {
+                                                        view.handle_format_confirm(cx);
+                                                    }),
+                                                )
                                                 .child("Format"),
                                         ),
                                 ),
@@ -4379,39 +4444,40 @@ impl Workspace {
                                                 .text_color(theme.text_primary)
                                                 .child("File System"),
                                         )
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .flex_wrap()
-                                                .gap_2()
-                                                .children(available_fs.iter().map(|fs| {
-                                                    let fs_clone = *fs;
-                                                    let is_selected = fs_clone == filesystem;
-                                                    div()
-                                                        .id(SharedString::from(format!("fs-{:?}", fs)))
-                                                        .px_3()
-                                                        .py_1p5()
-                                                        .rounded_md()
-                                                        .cursor_pointer()
-                                                        .text_sm()
-                                                        .when(is_selected, |s| {
-                                                            s.bg(theme.accent_primary)
-                                                                .text_color(theme.text_inverse)
-                                                        })
-                                                        .when(!is_selected, |s| {
-                                                            s.bg(theme.bg_tertiary)
-                                                                .text_color(theme.text_secondary)
-                                                                .hover(|h| h.bg(theme.bg_hover))
-                                                        })
-                                                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
-                                                            if let Some((_, dialog, _)) = &mut view.format_dialog {
+                                        .child(div().flex().flex_wrap().gap_2().children(
+                                            available_fs.iter().map(|fs| {
+                                                let fs_clone = *fs;
+                                                let is_selected = fs_clone == filesystem;
+                                                div()
+                                                    .id(SharedString::from(format!("fs-{:?}", fs)))
+                                                    .px_3()
+                                                    .py_1p5()
+                                                    .rounded_md()
+                                                    .cursor_pointer()
+                                                    .text_sm()
+                                                    .when(is_selected, |s| {
+                                                        s.bg(theme.accent_primary)
+                                                            .text_color(theme.text_inverse)
+                                                    })
+                                                    .when(!is_selected, |s| {
+                                                        s.bg(theme.bg_tertiary)
+                                                            .text_color(theme.text_secondary)
+                                                            .hover(|h| h.bg(theme.bg_hover))
+                                                    })
+                                                    .on_mouse_down(
+                                                        MouseButton::Left,
+                                                        cx.listener(move |view, _, _, cx| {
+                                                            if let Some((_, dialog, _)) =
+                                                                &mut view.format_dialog
+                                                            {
                                                                 dialog.set_filesystem(fs_clone);
                                                             }
                                                             cx.notify();
-                                                        }))
-                                                        .child(fs.display_name())
-                                                })),
-                                        ),
+                                                        }),
+                                                    )
+                                                    .child(fs.display_name())
+                                            }),
+                                        )),
                                 )
                                 .child(
                                     div()
@@ -4458,12 +4524,19 @@ impl Workspace {
                                                             .text_color(theme.text_inverse),
                                                     )
                                                 })
-                                                .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| {
-                                                    if let Some((_, dialog, _)) = &mut view.format_dialog {
-                                                        dialog.set_quick_format(!dialog.quick_format());
-                                                    }
-                                                    cx.notify();
-                                                })),
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|view, _, _, cx| {
+                                                        if let Some((_, dialog, _)) =
+                                                            &mut view.format_dialog
+                                                        {
+                                                            dialog.set_quick_format(
+                                                                !dialog.quick_format(),
+                                                            );
+                                                        }
+                                                        cx.notify();
+                                                    }),
+                                                ),
                                         )
                                         .child(
                                             div()
@@ -4473,12 +4546,7 @@ impl Workspace {
                                         ),
                                 )
                                 .when_some(error_message, |this, msg| {
-                                    this.child(
-                                        div()
-                                            .text_sm()
-                                            .text_color(theme.error)
-                                            .child(msg),
-                                    )
+                                    this.child(div().text_sm().text_color(theme.error).child(msg))
                                 })
                                 .child(
                                     div()
@@ -4497,9 +4565,12 @@ impl Workspace {
                                                 .hover(|s| s.bg(theme.bg_hover))
                                                 .text_sm()
                                                 .text_color(theme.text_primary)
-                                                .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| {
-                                                    view.handle_format_cancel(cx);
-                                                }))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|view, _, _, cx| {
+                                                        view.handle_format_cancel(cx);
+                                                    }),
+                                                )
                                                 .child("Cancel"),
                                         )
                                         .child(
@@ -4513,12 +4584,17 @@ impl Workspace {
                                                 .hover(|s| s.opacity(0.9))
                                                 .text_sm()
                                                 .text_color(theme.text_inverse)
-                                                .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| {
-                                                    if let Some((_, dialog, _)) = &mut view.format_dialog {
-                                                        dialog.request_format();
-                                                    }
-                                                    cx.notify();
-                                                }))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|view, _, _, cx| {
+                                                        if let Some((_, dialog, _)) =
+                                                            &mut view.format_dialog
+                                                        {
+                                                            dialog.request_format();
+                                                        }
+                                                        cx.notify();
+                                                    }),
+                                                )
                                                 .child("Format"),
                                         ),
                                 ),

@@ -28,11 +28,11 @@ mod smart_folders;
 mod tabs;
 mod tags;
 mod terminal;
+pub(crate) mod terminal_engine;
 mod theme;
 mod trash;
 mod types;
 mod typography;
-#[cfg(not(test))]
 mod window_manager;
 mod wsl;
 
@@ -43,9 +43,9 @@ pub mod device_monitor_macos;
 #[cfg(target_os = "windows")]
 mod device_monitor_windows;
 #[cfg(target_os = "windows")]
-mod windows_wmi;
-#[cfg(target_os = "windows")]
 mod windows_device_notifications;
+#[cfg(target_os = "windows")]
+mod windows_wmi;
 
 #[cfg(test)]
 mod ansi_parser_tests;
@@ -70,12 +70,12 @@ mod smart_folders_tests;
 #[cfg(test)]
 mod terminal_tests;
 #[cfg(test)]
-mod wsl_tests;
-#[cfg(test)]
 mod trash_tests;
 #[cfg(test)]
 #[cfg(target_os = "windows")]
 mod windows_device_tests;
+#[cfg(test)]
+mod wsl_tests;
 
 pub use ansi_parser::*;
 pub use archive_manager::*;
@@ -109,6 +109,5 @@ pub use theme::*;
 pub use trash::*;
 pub use types::*;
 pub use typography::*;
-#[cfg(not(test))]
 pub use window_manager::*;
 pub use wsl::*;

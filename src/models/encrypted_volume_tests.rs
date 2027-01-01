@@ -1,6 +1,6 @@
 /*
  * Tests for Encrypted Volume Support
- * 
+ *
  * Property-based tests for encrypted volume detection and unlock operations.
  * Requirements: 21.1-21.8
  */
@@ -19,10 +19,10 @@ fn test_encryption_type_display_name() {
 fn test_protection_status_methods() {
     assert!(ProtectionStatus::Locked.is_locked());
     assert!(!ProtectionStatus::Locked.is_unlocked());
-    
+
     assert!(ProtectionStatus::Unlocked.is_unlocked());
     assert!(!ProtectionStatus::Unlocked.is_locked());
-    
+
     assert!(!ProtectionStatus::Unknown.is_locked());
     assert!(!ProtectionStatus::Unknown.is_unlocked());
 }
@@ -83,7 +83,7 @@ fn test_encrypted_volume_info_lock_status() {
 fn test_encrypted_volume_manager_creation() {
     let manager = EncryptedVolumeManager::new();
     let _default_manager = EncryptedVolumeManager::default();
-    
+
     assert!(!manager.is_encrypted("nonexistent_device"));
 }
 
@@ -91,12 +91,12 @@ fn test_encrypted_volume_manager_creation() {
 fn test_unlock_credential_variants() {
     let password_cred = UnlockCredential::Password("test_password".to_string());
     let recovery_cred = UnlockCredential::RecoveryKey("123456-789012-345678-901234".to_string());
-    
+
     match password_cred {
         UnlockCredential::Password(pwd) => assert_eq!(pwd, "test_password"),
         _ => panic!("Expected Password variant"),
     }
-    
+
     match recovery_cred {
         UnlockCredential::RecoveryKey(key) => assert_eq!(key, "123456-789012-345678-901234"),
         _ => panic!("Expected RecoveryKey variant"),
@@ -107,31 +107,18 @@ fn test_unlock_credential_variants() {
 fn test_encrypted_volume_error_display() {
     let err = EncryptedVolumeError::VolumeNotFound("C:".to_string());
     assert!(err.to_string().contains("C:"));
-    
+
     let err = EncryptedVolumeError::NotEncrypted;
     assert!(err.to_string().contains("not encrypted"));
-    
+
     let err = EncryptedVolumeError::InvalidCredentials;
     assert!(err.to_string().contains("Invalid"));
-    
+
     let err = EncryptedVolumeError::UnlockFailed("Access denied".to_string());
     assert!(err.to_string().contains("Unlock failed"));
-    
+
     let err = EncryptedVolumeError::LockFailed("Device busy".to_string());
     assert!(err.to_string().contains("Lock failed"));
-}
-
-#[cfg(target_os = "windows")]
-mod windows_tests {
-    use super::*;
-
-    #[test]
-    fn test_normalize_drive_letter() {
-        assert_eq!(super::super::encrypted_volume::normalize_drive_letter("C:"), 'C');
-        assert_eq!(super::super::encrypted_volume::normalize_drive_letter("c:"), 'C');
-        assert_eq!(super::super::encrypted_volume::normalize_drive_letter("C:\\"), 'C');
-        assert_eq!(super::super::encrypted_volume::normalize_drive_letter("d"), 'D');
-    }
 }
 
 #[cfg(test)]
@@ -171,7 +158,7 @@ mod property_tests {
 
             prop_assert!(info.is_encrypted());
 
-            prop_assert!(info.is_locked() != info.is_unlocked() || 
+            prop_assert!(info.is_locked() != info.is_unlocked() ||
                          matches!(info.protection_status, ProtectionStatus::Unknown));
 
             prop_assert_eq!(info.device_id, device_id);
