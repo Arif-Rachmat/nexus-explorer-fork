@@ -28,11 +28,11 @@ pub struct PtyService {
 
 impl PtyService {
     pub fn start(path: PathBuf, size: PtySize) -> io::Result<(Self, Receiver<PtyEvent>)> {
-        Self::spawn(CommandBuilder::new_default_prog(), path, size)
+        Self::spawn(None, path, size)
     }
 
     fn spawn(
-        mut cmd: CommandBuilder,
+        cmd: Option<CommandBuilder>,
         path: PathBuf,
         size: PtySize,
     ) -> io::Result<(Self, Receiver<PtyEvent>)> {
@@ -48,6 +48,7 @@ impl PtyService {
                             "Shell directory unavailable",
                         ));
                     }
+                    let mut cmd = cmd.unwrap_or_else(default_shell);
                     cmd.cwd(path);
                     cmd.env("TERM", "xterm-256color");
                     cmd.env_remove("TERM_PROGRAM");
@@ -91,6 +92,20 @@ impl PtyService {
             flume::TrySendError::Disconnected(_) => "Shell is no longer running",
         })
     }
+}
+
+fn default_shell() -> CommandBuilder {
+    // portable-pty 0.8 replaces SHELL with the passwd entry in its base environment.
+    #[cfg(unix)]
+    if let Some(shell) = std::env::var_os("SHELL")
+        .map(PathBuf::from)
+        .filter(|s| s.is_absolute() && s.is_file())
+    {
+        let mut cmd = CommandBuilder::new(&shell);
+        cmd.env("SHELL", shell);
+        return cmd;
+    }
+    CommandBuilder::new_default_prog()
 }
 
 #[cfg(unix)]
@@ -290,7 +305,7 @@ mod tests {
         #[cfg(windows)]
         let cmd = CommandBuilder::new("cmd.exe");
         let (pty, events) =
-            PtyService::spawn(cmd, std::env::temp_dir(), PtySize::default()).unwrap();
+            PtyService::spawn(Some(cmd), std::env::temp_dir(), PtySize::default()).unwrap();
         let PtyEvent::Started(Some(pid)) = events.recv_timeout(Duration::from_secs(5)).unwrap()
         else {
             panic!("shell did not start");
@@ -316,7 +331,8 @@ mod tests {
     fn invalid_program_reports_failure() {
         let dir = tempfile::tempdir().unwrap();
         let cmd = CommandBuilder::new(dir.path().join("no-such-shell"));
-        let (_pty, events) = PtyService::spawn(cmd, dir.path().into(), PtySize::default()).unwrap();
+        let (_pty, events) =
+            PtyService::spawn(Some(cmd), dir.path().into(), PtySize::default()).unwrap();
         assert!(matches!(
             events.recv_timeout(Duration::from_secs(5)),
             Ok(PtyEvent::Failed(_))

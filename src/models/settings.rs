@@ -44,6 +44,29 @@ pub struct GlobalSettings {
 
     #[serde(default)]
     pub restore_windows: bool,
+
+    #[serde(default)]
+    pub terminal: TerminalSettings,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TerminalSettings {
+    pub font_family: String,
+    pub font_size: f32,
+    pub line_height: f32,
+    pub scrollback: usize,
+}
+
+impl Default for TerminalSettings {
+    fn default() -> Self {
+        Self {
+            font_family: super::FONT_MONO.into(),
+            font_size: 13.0,
+            line_height: 1.4,
+            scrollback: super::DEFAULT_SCROLLBACK,
+        }
+    }
 }
 
 
@@ -304,6 +327,7 @@ impl Default for GlobalSettings {
             grid_config: GridConfig::default(),
             theme_id: ThemeId::default(),
             restore_windows: false,
+            terminal: TerminalSettings::default(),
         }
     }
 }
@@ -326,6 +350,18 @@ impl Default for ViewMode {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn terminal_settings_are_backwards_compatible() {
+        let mut json = serde_json::to_value(GlobalSettings::default()).unwrap();
+        json.as_object_mut().unwrap().remove("terminal");
+        let legacy: GlobalSettings = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(legacy.terminal.scrollback, 10_000);
+        json["terminal"] = serde_json::json!({"font_size": 18});
+        let custom: GlobalSettings = serde_json::from_value(json).unwrap();
+        assert_eq!(custom.terminal.font_size, 18.0);
+        assert_eq!(custom.terminal.scrollback, 10_000);
+    }
 
     #[test]
     fn test_default_settings() {

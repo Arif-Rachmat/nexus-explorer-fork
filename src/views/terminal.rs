@@ -1,27 +1,24 @@
-use gpui::{
-    div, px, App, ClipboardItem, Context, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Render,
-    ScrollHandle, ScrollWheelEvent, StatefulInteractiveElement, Styled, Timer, Window,
+use alacritty_terminal::{
+    grid::{Dimensions, Scroll},
+    index::{Column, Line, Point, Side},
+    selection::{Selection, SelectionType},
+    term::{cell::Flags, color::Colors, TermMode},
+    vte::ansi::{Color, CursorShape, NamedColor},
 };
+use gpui::{
+    canvas, div, fill, font, point, px, size, App, Bounds, ClipboardItem, Context, FocusHandle,
+    Focusable, Font, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, ParentElement, Pixels, Render, Rgba, ScrollWheelEvent,
+    StatefulInteractiveElement, Styled, TextRun, Timer, Window,
+};
+use portable_pty::PtySize;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::models::{
-    key_codes, theme_colors, AnsiParser, ClearMode, ParsedSegment, PtyEvent, PtyService,
-    TerminalState,
+    color_from_256, key_codes, terminal_engine::TerminalEngine, theme_colors, GlobalSettings,
+    PtyEvent, PtyService, ThemeColors,
 };
-
-const LINE_HEIGHT: f32 = 20.0;
-
-const CHAR_WIDTH: f32 = 8.4;
-
-const TERMINAL_PADDING: f32 = 12.0;
-
-const TERMINAL_CONTENT_HEIGHT: f32 = 260.0;
-
-const OVERSCAN_LINES: usize = 3;
-
-const CURSOR_BLINK_INTERVAL_MS: u64 = 530;
 
 #[derive(Debug, PartialEq)]
 enum Status {
@@ -34,49 +31,63 @@ enum Status {
 }
 
 pub struct TerminalView {
-    state: TerminalState,
-    parser: AnsiParser,
+    engine: TerminalEngine,
+    directory: PathBuf,
+    size: PtySize,
+    bounds: Bounds<Pixels>,
+    cell: gpui::Size<Pixels>,
+    font: Font,
+    font_size: Pixels,
+    is_selecting: bool,
     pty: Option<PtyService>,
     focus_handle: FocusHandle,
     status: Status,
     focus_on_render: bool,
     error: Option<String>,
-    cursor_blink: bool,
-    cursor_blink_state: bool,
-    last_blink_time: Instant,
-    selection_start: Option<(usize, usize)>,
-    selection_end: Option<(usize, usize)>,
-    is_selecting: bool,
-    scroll_handle: ScrollHandle,
-    viewport_height: f32,
     output_task: Option<gpui::Task<()>>,
 }
 
 impl TerminalView {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let settings = &cx.global::<GlobalSettings>().terminal;
+        let fonts = cx.text_system().all_font_names();
+        let family = [
+            settings.font_family.as_str(),
+            "Menlo",
+            "Consolas",
+            "DejaVu Sans Mono",
+            "Liberation Mono",
+        ]
+        .into_iter()
+        .find(|name| fonts.iter().any(|f| f.eq_ignore_ascii_case(name)))
+        .unwrap_or("monospace");
+        let mut font = font(family.to_owned());
+        font.features = gpui::FontFeatures::disable_ligatures();
+        let font_size = px(settings.font_size.clamp(8.0, 48.0));
+        let system = cx.text_system();
+        let id = system.resolve_font(&font);
+        let width = system
+            .ch_advance(id, font_size)
+            .unwrap_or(font_size)
+            .max(px(1.0));
+        let height = (font_size * settings.line_height.clamp(1.0, 3.0))
+            .max(system.ascent(id, font_size) + system.descent(id, font_size).abs());
         Self {
-            state: TerminalState::default(),
-            parser: AnsiParser::new(),
+            engine: TerminalEngine::new(PtySize::default(), settings.scrollback),
+            directory: PathBuf::new(),
+            size: PtySize::default(),
+            bounds: Bounds::default(),
+            cell: size(width, height.ceil()),
+            font,
+            font_size,
+            is_selecting: false,
             pty: None,
             focus_handle: cx.focus_handle(),
             status: Status::Created,
             focus_on_render: false,
             error: None,
-            cursor_blink: true,
-            cursor_blink_state: true,
-            last_blink_time: Instant::now(),
-            selection_start: None,
-            selection_end: None,
-            is_selecting: false,
-            scroll_handle: ScrollHandle::new(),
-            viewport_height: TERMINAL_CONTENT_HEIGHT,
             output_task: None,
         }
-    }
-
-    pub fn with_working_directory(mut self, path: PathBuf) -> Self {
-        self.state = self.state.with_working_directory(path);
-        self
     }
 
     pub fn show(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -90,7 +101,7 @@ impl TerminalView {
 
     pub fn set_working_directory(&mut self, path: PathBuf) {
         // This is the next launch directory. A live PTY may contain unsent input.
-        self.state.set_working_directory(path);
+        self.directory = path;
     }
 
     fn is_running(&self) -> bool {
@@ -104,12 +115,7 @@ impl TerminalView {
         ) {
             return;
         }
-        let size = portable_pty::PtySize {
-            cols: self.state.cols() as u16,
-            rows: self.state.rows() as u16,
-            ..Default::default()
-        };
-        let (pty, events) = match PtyService::start(self.state.working_directory().clone(), size) {
+        let (pty, events) = match PtyService::start(self.directory.clone(), self.size) {
             Ok(session) => session,
             Err(e) => {
                 self.status = Status::Failed(e.to_string());
@@ -119,9 +125,9 @@ impl TerminalView {
         self.pty = Some(pty);
         self.status = Status::Starting;
         self.error = None;
-        self.state.reset();
-        self.parser = AnsiParser::new();
-        self.clear_selection();
+        self.engine =
+            TerminalEngine::new(self.size, cx.global::<GlobalSettings>().terminal.scrollback);
+        self.is_selecting = false;
         // The task owns this session's only receiver. Dropping the view cancels
         // it, even if the worker has yet to spawn the shell.
         self.output_task = Some(cx.spawn(async move |this, cx| {
@@ -157,63 +163,23 @@ impl TerminalView {
                 self.status = Status::Running
             }
             PtyEvent::Started(_) => (),
-            PtyEvent::Output(bytes) => self.process_bytes(&bytes),
+            PtyEvent::Output(bytes) => {
+                let reply = self.engine.advance(&bytes);
+                if !reply.is_empty() {
+                    self.send_input(reply.as_bytes());
+                }
+            }
             PtyEvent::Exited(code) => {
+                self.engine.finish();
+                self.error = None;
                 self.pty = None;
                 self.status = Status::Exited(code);
             }
             PtyEvent::Failed(e) => {
+                self.engine.finish();
+                self.error = None;
                 self.pty = None;
                 self.status = Status::Failed(e);
-            }
-        }
-    }
-
-    fn process_bytes(&mut self, bytes: &[u8]) {
-        let segments = self.parser.parse(bytes);
-        for segment in segments {
-            self.apply_segment(segment);
-        }
-    }
-
-    fn apply_segment(&mut self, segment: ParsedSegment) {
-        match segment {
-            ParsedSegment::Text(text, style) => {
-                self.state.set_current_style(style);
-                self.state.write_str(&text);
-            }
-            ParsedSegment::CursorUp(n) => self.state.cursor_up(n),
-            ParsedSegment::CursorDown(n) => self.state.cursor_down(n),
-            ParsedSegment::CursorForward(n) => self.state.cursor_forward(n),
-            ParsedSegment::CursorBackward(n) => self.state.cursor_backward(n),
-            ParsedSegment::CursorPosition(row, col) => self.state.move_cursor_to(row, col),
-            ParsedSegment::CursorSave => self.state.save_cursor(),
-            ParsedSegment::CursorRestore => self.state.restore_cursor(),
-            ParsedSegment::ClearScreen(mode) => match mode {
-                ClearMode::ToEnd => self.state.clear_to_end_of_screen(),
-                ClearMode::ToStart => self.state.clear_to_start_of_screen(),
-                ClearMode::All | ClearMode::Scrollback => self.state.clear_screen(),
-            },
-            ParsedSegment::ClearLine(mode) => match mode {
-                ClearMode::ToEnd => self.state.clear_to_end_of_line(),
-                ClearMode::ToStart => self.state.clear_to_start_of_line(),
-                ClearMode::All | ClearMode::Scrollback => self.state.clear_line(),
-            },
-            ParsedSegment::SetTitle(title) => self.state.set_title(Some(title)),
-            ParsedSegment::Bell => {}
-            ParsedSegment::Backspace => self.state.backspace(),
-            ParsedSegment::Tab => self.state.tab(),
-            ParsedSegment::LineFeed => self.state.newline(),
-            ParsedSegment::CarriageReturn => self.state.carriage_return(),
-            ParsedSegment::ScrollUp(n) => {
-                for _ in 0..n {
-                    self.state.scroll_up();
-                }
-            }
-            ParsedSegment::ScrollDown(n) => {
-                for _ in 0..n {
-                    self.state.scroll_down();
-                }
             }
         }
     }
@@ -226,576 +192,371 @@ impl TerminalView {
         }
     }
 
-    pub fn send_str(&mut self, s: &str) {
-        self.send_input(s.as_bytes());
-    }
-
-    pub fn resize(&mut self, cols: usize, rows: usize) {
-        self.state.resize(cols, rows);
-        if let Some(pty) = &mut self.pty {
-            if let Err(err) = pty.resize(portable_pty::PtySize {
-                cols: cols as u16,
-                rows: rows as u16,
-                ..Default::default()
-            }) {
-                self.error = Some(err.into());
-            }
-        }
-    }
-
-    pub fn scroll_up(&mut self, lines: usize) {
-        self.state.scroll_viewport_up(lines);
-    }
-
-    pub fn scroll_down(&mut self, lines: usize) {
-        self.state.scroll_viewport_down(lines);
-    }
-
-    pub fn scroll_to_bottom(&mut self) {
-        self.state.scroll_to_bottom();
-    }
-
-    pub fn visible_line_count(&self) -> usize {
-        self.state.rows()
-    }
-
-    pub fn total_line_count(&self) -> usize {
-        self.state.total_lines()
-    }
-
-    pub fn visible_line_range(&self) -> (usize, usize) {
-        let total_lines = self.state.total_lines();
-        let visible_rows = self.state.rows();
-        let scroll_offset = self.state.scroll_offset();
-
-        let viewport_start = total_lines.saturating_sub(visible_rows + scroll_offset);
-        let viewport_end = total_lines.saturating_sub(scroll_offset);
-
-        let render_start = viewport_start.saturating_sub(OVERSCAN_LINES);
-        let render_end = (viewport_end + OVERSCAN_LINES).min(total_lines);
-
-        (render_start, render_end)
-    }
-
-    pub fn virtualized_lines(&self) -> impl Iterator<Item = (usize, &crate::models::TerminalLine)> {
-        let (start, end) = self.visible_line_range();
-        (start..end).filter_map(move |idx| self.state.line(idx).map(|line| (idx, line)))
-    }
-
-    pub fn calculate_visible_rows(&self) -> usize {
-        ((self.viewport_height - TERMINAL_PADDING * 2.0) / LINE_HEIGHT).floor() as usize
-    }
-
-    pub fn set_viewport_height(&mut self, height: f32) {
-        self.viewport_height = height;
-        let rows = self.calculate_visible_rows();
-        if rows != self.state.rows() && rows > 0 {
-            self.resize(self.state.cols(), rows);
-        }
-    }
-
-    pub fn scroll_progress(&self) -> f32 {
-        let max_offset = self.state.max_scroll_offset();
-        if max_offset == 0 {
-            0.0
-        } else {
-            self.state.scroll_offset() as f32 / max_offset as f32
-        }
-    }
-
-    pub fn scrollbar_thumb_size(&self) -> f32 {
-        let total = self.state.total_lines();
-        let visible = self.state.rows();
-        if total == 0 {
-            1.0
-        } else {
-            (visible as f32 / total as f32).min(1.0)
-        }
-    }
-
-    pub fn handle_key_down(
-        &mut self,
-        event: &KeyDownEvent,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) {
-        if !self.is_running() {
+    fn layout(&mut self, bounds: Bounds<Pixels>) {
+        self.bounds = bounds;
+        let size = PtySize {
+            cols: ((bounds.size.width / self.cell.width) as u16).clamp(2, 4096),
+            rows: ((bounds.size.height / self.cell.height) as u16).clamp(1, 1024),
+            pixel_width: f32::from(bounds.size.width) as u16,
+            pixel_height: f32::from(bounds.size.height) as u16,
+        };
+        if size == self.size {
             return;
         }
+        if let Some(pty) = &self.pty {
+            if let Err(err) = pty.resize(size) {
+                self.error = Some(err.into());
+                return;
+            }
+        }
+        self.size = size;
+        self.engine.resize(size);
+    }
 
-        self.scroll_to_bottom();
-
-        let key = event.keystroke.key.as_str();
-
-        let handled = match key {
-            "enter" => {
-                self.send_input(key_codes::ENTER);
-                true
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        let stroke = &event.keystroke;
+        let key = stroke.key.as_str();
+        let mods = stroke.modifiers;
+        let copy_paste = mods.platform || (mods.control && mods.shift);
+        if copy_paste && key.eq_ignore_ascii_case("c") {
+            if let Some(text) = self.engine.term.selection_to_string() {
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+            } else if self.is_running() && mods.platform {
+                self.send_input(key_codes::CTRL_C);
             }
-            "tab" => {
-                self.send_input(key_codes::TAB);
-                true
+            return;
+        }
+        if !self.is_running() {
+            if key == "enter" && matches!(self.status, Status::Exited(_) | Status::Failed(_)) {
+                self.start(cx);
+                window.focus(&self.focus_handle);
+                cx.notify();
             }
-            "backspace" => {
-                self.send_input(key_codes::BACKSPACE);
-                true
+            return;
+        }
+        let mode = *self.engine.term.mode();
+        if mods.shift && matches!(key, "pageup" | "pagedown") {
+            self.engine.term.scroll_display(if key == "pageup" {
+                Scroll::PageUp
+            } else {
+                Scroll::PageDown
+            });
+            cx.notify();
+            return;
+        }
+        self.engine.term.scroll_display(Scroll::Bottom);
+        self.engine.term.selection = None;
+        if copy_paste && key.eq_ignore_ascii_case("v") {
+            if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                self.send_input(self.engine.paste(&text).as_bytes());
             }
-            "escape" => {
-                self.send_input(key_codes::ESCAPE);
-                true
-            }
-            "delete" => {
-                self.send_input(key_codes::DELETE);
-                true
-            }
-            "up" => {
-                self.send_input(key_codes::UP);
-                true
-            }
-            "down" => {
-                self.send_input(key_codes::DOWN);
-                true
-            }
-            "left" => {
-                self.send_input(key_codes::LEFT);
-                true
-            }
-            "right" => {
-                self.send_input(key_codes::RIGHT);
-                true
-            }
-            "home" => {
-                self.send_input(key_codes::HOME);
-                true
-            }
-            "end" => {
-                self.send_input(key_codes::END);
-                true
-            }
-            "pageup" => {
-                self.send_input(key_codes::PAGE_UP);
-                true
-            }
-            "pagedown" => {
-                self.send_input(key_codes::PAGE_DOWN);
-                true
-            }
-            "insert" => {
-                self.send_input(b"\x1b[2~");
-                true
-            }
-            "f1" => {
-                self.send_input(b"\x1bOP");
-                true
-            }
-            "f2" => {
-                self.send_input(b"\x1bOQ");
-                true
-            }
-            "f3" => {
-                self.send_input(b"\x1bOR");
-                true
-            }
-            "f4" => {
-                self.send_input(b"\x1bOS");
-                true
-            }
-            "f5" => {
-                self.send_input(b"\x1b[15~");
-                true
-            }
-            "f6" => {
-                self.send_input(b"\x1b[17~");
-                true
-            }
-            "f7" => {
-                self.send_input(b"\x1b[18~");
-                true
-            }
-            "f8" => {
-                self.send_input(b"\x1b[19~");
-                true
-            }
-            "f9" => {
-                self.send_input(b"\x1b[20~");
-                true
-            }
-            "f10" => {
-                self.send_input(b"\x1b[21~");
-                true
-            }
-            "f11" => {
-                self.send_input(b"\x1b[23~");
-                true
-            }
-            "f12" => {
-                self.send_input(b"\x1b[24~");
-                true
-            }
-            "space" => {
-                self.send_input(b" ");
-                true
-            }
-            _ => false,
-        };
-
-        if !handled {
-            if let Some(key_char) = &event.keystroke.key_char {
-                if event.keystroke.modifiers.platform {
-                    let c = key_char.chars().next().unwrap_or('\0').to_ascii_lowercase();
-                    match c {
-                        'c' => {
-                            if self.has_selection() {
-                                self.copy_selection(_cx);
-                            } else {
-                                self.send_input(&[0x03]);
-                            }
-                        }
-                        'v' => {
-                            self.paste_from_clipboard(_cx);
-                        }
-                        _ => {}
+        } else if !mods.platform {
+            if let Some(bytes) = key_bytes(key, mode, mods.control, mods.shift) {
+                self.send_input(&bytes);
+            } else if !mods.control {
+                let text = stroke.key_char.as_deref().unwrap_or(key);
+                if stroke.key_char.is_some() || text.chars().count() == 1 {
+                    if mods.alt {
+                        self.send_input(format!("\x1b{text}").as_bytes());
+                    } else {
+                        self.send_input(text.as_bytes());
                     }
-                } else if event.keystroke.modifiers.control {
-                    let c = key_char.chars().next().unwrap_or('\0');
-                    if c.is_ascii_alphabetic() {
-                        let ctrl_code = (c.to_ascii_lowercase() as u8) - b'a' + 1;
-                        self.send_input(&[ctrl_code]);
-                    }
-                } else if event.keystroke.modifiers.alt {
-                    let mut data = vec![0x1b];
-                    data.extend(key_char.as_bytes());
-                    self.send_input(&data);
-                } else {
-                    self.send_str(key_char);
-                    self.clear_selection();
-                }
-            } else if !event.keystroke.modifiers.platform
-                && !event.keystroke.modifiers.control
-                && !event.keystroke.modifiers.alt
-            {
-                if key == "space" {
-                    self.send_input(b" ");
-                    self.clear_selection();
-                } else if key.len() == 1 {
-                    self.send_str(key);
-                    self.clear_selection();
                 }
             }
         }
-
-        self.reset_cursor_blink();
+        cx.notify();
     }
 
-    pub fn handle_scroll(
+    fn position(&self, pos: gpui::Point<Pixels>) -> (Point, Side) {
+        let relative = pos - self.bounds.origin;
+        let x = relative.x / self.cell.width;
+        let y = relative.y / self.cell.height;
+        let column = (x as usize).min(self.engine.term.columns() - 1);
+        let row = (y as usize).min(self.engine.term.screen_lines() - 1);
+        let line = row as i32 - self.engine.term.grid().display_offset() as i32;
+        (
+            Point::new(Line(line), Column(column)),
+            if x - (column as f32) < 0.5 {
+                Side::Left
+            } else {
+                Side::Right
+            },
+        )
+    }
+
+    fn mouse_report(
         &mut self,
-        event: &ScrollWheelEvent,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) {
-        let delta_y = match event.delta {
-            gpui::ScrollDelta::Lines(lines) => lines.y,
-            gpui::ScrollDelta::Pixels(pixels) => f32::from(pixels.y) / LINE_HEIGHT,
-        };
-
-        let lines = delta_y.abs().ceil() as usize;
-        let lines = lines.max(1);
-
-        if delta_y < 0.0 {
-            self.scroll_up(lines);
-        } else {
-            self.scroll_down(lines);
+        pos: gpui::Point<Pixels>,
+        button: u8,
+        release: bool,
+        shift: bool,
+    ) -> bool {
+        let mode = *self.engine.term.mode();
+        if shift || !self.is_running() || !mode.intersects(TermMode::MOUSE_MODE) {
+            return false;
         }
+        let (p, _) = self.position(pos);
+        let x = p.column.0 + 1;
+        let y = (p.line.0 + self.engine.term.grid().display_offset() as i32 + 1) as usize;
+        if mode.contains(TermMode::SGR_MOUSE) {
+            let end = if release { 'm' } else { 'M' };
+            self.send_input(format!("\x1b[<{button};{x};{y}{end}").as_bytes());
+        } else if x <= 223 && y <= 223 {
+            self.send_input(&[
+                27,
+                b'[',
+                b'M',
+                32 + if release { 3 } else { button },
+                32 + x as u8,
+                32 + y as u8,
+            ]);
+        }
+        true
     }
 
-    pub fn handle_mouse_down(
-        &mut self,
-        event: &MouseDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus_handle);
-
-        if event.button == MouseButton::Left {
-            let (line, col) = self.position_from_mouse(event.position);
-            self.selection_start = Some((line, col));
-            self.selection_end = Some((line, col));
-            self.is_selecting = true;
-            cx.notify();
+        if self.mouse_report(event.position, 0, false, event.modifiers.shift) {
+            return;
         }
+        let (point, side) = self.position(event.position);
+        self.engine.term.selection = Some(Selection::new(SelectionType::Simple, point, side));
+        self.is_selecting = true;
+        cx.notify();
     }
 
-    pub fn handle_mouse_move(
-        &mut self,
-        event: &MouseMoveEvent,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.is_selecting {
-            let (line, col) = self.position_from_mouse(event.position);
-            self.selection_end = Some((line, col));
-            cx.notify();
-        }
-    }
-
-    pub fn handle_mouse_up(
-        &mut self,
-        event: &MouseUpEvent,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if event.button == MouseButton::Left {
+    fn mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.is_selecting && event.pressed_button == Some(MouseButton::Left) {
+            let (point, side) = self.position(event.position);
+            if let Some(selection) = &mut self.engine.term.selection {
+                selection.update(point, side);
+                cx.notify();
+            }
+        } else {
             self.is_selecting = false;
-            cx.notify();
-        }
-    }
-
-    fn position_from_mouse(&self, position: gpui::Point<gpui::Pixels>) -> (usize, usize) {
-        let x = f32::from(position.x) - TERMINAL_PADDING;
-        let y = f32::from(position.y) - TERMINAL_PADDING - 36.0;
-
-        let col = (x / CHAR_WIDTH).max(0.0) as usize;
-        let row = (y / LINE_HEIGHT).max(0.0) as usize;
-
-        let (render_start, _) = self.visible_line_range();
-        let line = render_start + row;
-
-        (line, col)
-    }
-
-    fn is_position_selected(&self, line: usize, col: usize) -> bool {
-        if let (Some(start), Some(end)) = (self.selection_start, self.selection_end) {
-            let (start_line, start_col) = start;
-            let (end_line, end_col) = end;
-
-            let (start_line, start_col, end_line, end_col) =
-                if start_line > end_line || (start_line == end_line && start_col > end_col) {
-                    (end_line, end_col, start_line, start_col)
-                } else {
-                    (start_line, start_col, end_line, end_col)
-                };
-
-            if line < start_line || line > end_line {
-                return false;
-            }
-
-            if line == start_line && line == end_line {
-                col >= start_col && col < end_col
-            } else if line == start_line {
-                col >= start_col
-            } else if line == end_line {
-                col < end_col
-            } else {
-                true
-            }
-        } else {
-            false
-        }
-    }
-
-    pub fn get_selected_text(&self) -> Option<String> {
-        let (start, end) = (self.selection_start?, self.selection_end?);
-        let (start_line, start_col) = start;
-        let (end_line, end_col) = end;
-
-        let (start_line, start_col, end_line, end_col) =
-            if start_line > end_line || (start_line == end_line && start_col > end_col) {
-                (end_line, end_col, start_line, start_col)
-            } else {
-                (start_line, start_col, end_line, end_col)
-            };
-
-        if start_line == end_line && start_col == end_col {
-            return None;
-        }
-
-        let mut result = String::new();
-
-        for line_idx in start_line..=end_line {
-            if let Some(line) = self.state.line(line_idx) {
-                let line_text: String = line.cells.iter().map(|c| c.char).collect();
-                let line_text = line_text.trim_end();
-
-                let col_start = if line_idx == start_line { start_col } else { 0 };
-                let col_end = if line_idx == end_line {
-                    end_col.min(line_text.len())
-                } else {
-                    line_text.len()
-                };
-
-                if col_start < line_text.len() {
-                    let chars: Vec<char> = line_text.chars().collect();
-                    let selected: String =
-                        chars[col_start..col_end.min(chars.len())].iter().collect();
-                    result.push_str(&selected);
-                }
-
-                if line_idx < end_line {
-                    result.push('\n');
-                }
-            }
-        }
-
-        if result.is_empty() {
-            None
-        } else {
-            Some(result)
-        }
-    }
-
-    pub fn copy_selection(&self, cx: &mut Context<Self>) {
-        if let Some(text) = self.get_selected_text() {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
-        }
-    }
-
-    pub fn paste_from_clipboard(&mut self, cx: &mut Context<Self>) {
-        if let Some(item) = cx.read_from_clipboard() {
-            if let Some(text) = item.text() {
-                self.send_str(&text);
+            let mode = self.engine.term.mode();
+            let drag = event.pressed_button == Some(MouseButton::Left);
+            if mode.contains(TermMode::MOUSE_MOTION)
+                || (drag && mode.contains(TermMode::MOUSE_DRAG))
+            {
+                self.mouse_report(
+                    event.position,
+                    if drag { 32 } else { 35 },
+                    false,
+                    event.modifiers.shift,
+                );
             }
         }
     }
 
-    pub fn clear_selection(&mut self) {
-        self.selection_start = None;
-        self.selection_end = None;
-        self.is_selecting = false;
-    }
-
-    pub fn has_selection(&self) -> bool {
-        self.selection_start.is_some()
-            && self.selection_end.is_some()
-            && self.selection_start != self.selection_end
-    }
-
-    pub fn update_cursor_blink(&mut self) {
-        let now = Instant::now();
-        if now.duration_since(self.last_blink_time)
-            >= Duration::from_millis(CURSOR_BLINK_INTERVAL_MS)
-        {
-            self.cursor_blink_state = !self.cursor_blink_state;
-            self.last_blink_time = now;
+    fn scroll(&mut self, event: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let delta = match event.delta {
+            gpui::ScrollDelta::Lines(lines) => lines.y,
+            gpui::ScrollDelta::Pixels(pixels) => pixels.y / self.cell.height,
+        };
+        if delta == 0.0 {
+            return;
         }
+        let up = delta > 0.0;
+        if !self.mouse_report(
+            event.position,
+            if up { 64 } else { 65 },
+            false,
+            event.modifiers.shift,
+        ) {
+            let count = delta.abs().ceil().min(100.0) as i32;
+            self.engine
+                .term
+                .scroll_display(Scroll::Delta(if up { count } else { -count }));
+        }
+        cx.stop_propagation();
+        cx.notify();
     }
 
-    pub fn reset_cursor_blink(&mut self) {
-        self.cursor_blink_state = true;
-        self.last_blink_time = Instant::now();
-    }
-
-    fn render_line(
-        &self,
-        idx: usize,
-        line: &crate::models::TerminalLine,
-        is_cursor_line: bool,
-    ) -> impl IntoElement {
-        let line_text: String = line.cells.iter().map(|c| c.char).collect();
-        let cursor_col = self.state.cursor().col;
-        let show_cursor = is_cursor_line
-            && self.cursor_blink
-            && self.cursor_blink_state
-            && self.state.cursor_visible();
-
+    fn paint(&self, window: &mut Window, cx: &mut App) {
         let theme = theme_colors();
-        let default_fg = theme.terminal_fg;
-        let cursor_bg = theme.terminal_cursor;
-        let cursor_fg = theme.terminal_bg;
-        let selection_bg = theme.terminal_selection;
-
-        let has_selection = self.has_selection() && {
-            let (start, end) = (self.selection_start.unwrap(), self.selection_end.unwrap());
-            let (s_line, e_line) = if start.0 <= end.0 {
-                (start.0, end.0)
+        let content = self.engine.term.renderable_content();
+        let system = window.text_system().clone();
+        for indexed in content.display_iter {
+            let cell = indexed.cell;
+            let flags = cell.flags;
+            if flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+                continue;
+            }
+            let p = indexed.point;
+            let row = p.line.0 + content.display_offset as i32;
+            let origin = self.bounds.origin
+                + point(
+                    self.cell.width * p.column.0 as f32,
+                    self.cell.height * row as f32,
+                );
+            let width = if flags.contains(Flags::WIDE_CHAR) {
+                self.cell.width * 2.0
             } else {
-                (end.0, start.0)
+                self.cell.width
             };
-            idx >= s_line && idx <= e_line
-        };
-
-        if !show_cursor && !has_selection {
-            return div()
-                .id(("terminal-line", idx))
-                .h(px(LINE_HEIGHT))
-                .w_full()
-                .flex()
-                .items_center()
-                .font_family("JetBrains Mono")
-                .text_size(px(13.0))
-                .text_color(default_fg)
-                .child(line_text);
-        }
-
-        let chars: Vec<char> = line_text.chars().collect();
-        let line_len = chars.len();
-        let mut spans: Vec<gpui::AnyElement> = Vec::new();
-        let mut current_text = String::new();
-        let mut current_selected = false;
-
-        let flush_span = |spans: &mut Vec<gpui::AnyElement>, text: &mut String, selected: bool| {
-            if !text.is_empty() {
-                let span = if selected {
-                    div()
-                        .bg(selection_bg)
-                        .text_color(gpui::rgb(0xffffff))
-                        .child(std::mem::take(text))
-                } else {
-                    div().text_color(default_fg).child(std::mem::take(text))
-                };
-                spans.push(span.into_any_element());
+            let bounds = Bounds::new(origin, size(width, self.cell.height));
+            let cursor = self.is_running()
+                && content.cursor.point == p
+                && content.cursor.shape != CursorShape::Hidden;
+            let selected = content
+                .selection
+                .is_some_and(|selection| selection.contains(p));
+            let mut bg = color(cell.bg, content.colors, &theme);
+            let mut fg = color(cell.fg, content.colors, &theme);
+            if flags.contains(Flags::INVERSE) {
+                std::mem::swap(&mut fg, &mut bg);
             }
-        };
-
-        for col in 0..=line_len {
-            let is_cursor_pos = show_cursor && col == cursor_col;
-            let is_selected = has_selection && self.is_position_selected(idx, col);
-
-            if is_cursor_pos {
-                flush_span(&mut spans, &mut current_text, current_selected);
-
-                let cursor_char = chars.get(col).copied().unwrap_or(' ');
-                let cursor_span = div()
-                    .bg(cursor_bg)
-                    .text_color(cursor_fg)
-                    .child(cursor_char.to_string());
-                spans.push(cursor_span.into_any_element());
-                current_selected = is_selected;
-            } else if col < line_len {
-                if is_selected != current_selected && !current_text.is_empty() {
-                    flush_span(&mut spans, &mut current_text, current_selected);
+            if flags.contains(Flags::DIM) {
+                fg.a *= 0.65;
+            }
+            if cursor {
+                match content.cursor.shape {
+                    CursorShape::Beam | CursorShape::Underline => (),
+                    _ => {
+                        fg = bg;
+                        bg = theme.terminal_cursor;
+                    }
                 }
-                current_selected = is_selected;
-                current_text.push(chars[col]);
+            }
+            if bg != theme.terminal_bg {
+                window.paint_quad(fill(bounds, bg));
+            }
+            if selected {
+                window.paint_quad(fill(bounds, theme.terminal_selection));
+            }
+            if cursor {
+                let bar = match content.cursor.shape {
+                    CursorShape::Beam => Some(Bounds::new(origin, size(px(2.), self.cell.height))),
+                    CursorShape::Underline => Some(Bounds::new(
+                        point(origin.x, bounds.bottom() - px(2.)),
+                        size(width, px(2.)),
+                    )),
+                    _ => None,
+                };
+                if let Some(bar) = bar {
+                    window.paint_quad(fill(bar, theme.terminal_cursor));
+                }
+            }
+            if flags.contains(Flags::HIDDEN)
+                || (cell.c == ' '
+                    && !flags.intersects(Flags::ALL_UNDERLINES | Flags::STRIKEOUT)
+                    && cell.zerowidth().is_none())
+            {
+                continue;
+            }
+            let mut text = cell.c.to_string();
+            if let Some(marks) = cell.zerowidth() {
+                text.extend(marks);
+            }
+            let mut font = self.font.clone();
+            if flags.contains(Flags::ITALIC) {
+                font.style = gpui::FontStyle::Italic;
+            }
+            if flags.contains(Flags::BOLD) {
+                font.weight = gpui::FontWeight::BOLD;
+            }
+            let run = TextRun {
+                len: text.len(),
+                font,
+                color: fg.into(),
+                background_color: None,
+                underline: flags.intersects(Flags::ALL_UNDERLINES).then_some(
+                    gpui::UnderlineStyle {
+                        thickness: px(1.),
+                        ..Default::default()
+                    },
+                ),
+                strikethrough: flags.contains(Flags::STRIKEOUT).then_some(
+                    gpui::StrikethroughStyle {
+                        thickness: px(1.),
+                        ..Default::default()
+                    },
+                ),
+            };
+            let line = system.shape_line(text.into(), self.font_size, &[run], None);
+            if let Err(err) = line.paint(origin, self.cell.height, window, cx) {
+                eprintln!("Cannot paint terminal glyph: {err}");
+                break;
             }
         }
-
-        flush_span(&mut spans, &mut current_text, current_selected);
-
-        if show_cursor && cursor_col >= line_len {
-            let cursor_span = div().bg(cursor_bg).text_color(cursor_fg).child(" ");
-            spans.push(cursor_span.into_any_element());
-        }
-
-        div()
-            .id(("terminal-line", idx))
-            .h(px(LINE_HEIGHT))
-            .w_full()
-            .flex()
-            .items_center()
-            .font_family("JetBrains Mono")
-            .text_size(px(13.0))
-            .children(spans)
-    }
-
-    fn cursor_absolute_line(&self) -> usize {
-        let total = self.state.total_lines();
-        let rows = self.state.rows();
-        total.saturating_sub(rows) + self.state.cursor().row
     }
 }
 
+fn color(color: Color, colors: &Colors, theme: &ThemeColors) -> Rgba {
+    let index = match color {
+        Color::Spec(rgb) => return gpui::rgb(u32::from_be_bytes([0, rgb.r, rgb.g, rgb.b])),
+        Color::Named(name) => name as usize,
+        Color::Indexed(idx) => idx as usize,
+    };
+    if let Some(rgb) = colors[index] {
+        return gpui::rgb(u32::from_be_bytes([0, rgb.r, rgb.g, rgb.b]));
+    }
+    match index {
+        0..=7 => [
+            theme.terminal_black,
+            theme.terminal_red,
+            theme.terminal_green,
+            theme.terminal_yellow,
+            theme.terminal_blue,
+            theme.terminal_magenta,
+            theme.terminal_cyan,
+            theme.terminal_white,
+        ][index],
+        8..=255 => color_from_256(index),
+        n if n == NamedColor::Background as usize => theme.terminal_bg,
+        _ => theme.terminal_fg,
+    }
+}
+
+fn key_bytes(key: &str, mode: TermMode, control: bool, shift: bool) -> Option<Vec<u8>> {
+    if control && key.len() == 1 && key.as_bytes()[0].is_ascii_alphabetic() {
+        return Some(vec![key.as_bytes()[0] & 0x1f]);
+    }
+    let bytes: &[u8] = match key {
+        "enter" => key_codes::ENTER,
+        "tab" if shift => b"\x1b[Z",
+        "tab" => key_codes::TAB,
+        "backspace" => key_codes::BACKSPACE,
+        "escape" => key_codes::ESCAPE,
+        "delete" => key_codes::DELETE,
+        "pageup" => key_codes::PAGE_UP,
+        "pagedown" => key_codes::PAGE_DOWN,
+        "insert" => b"\x1b[2~",
+        "space" if control => b"\0",
+        "space" => b" ",
+        "up" => key_codes::UP,
+        "down" => key_codes::DOWN,
+        "right" => key_codes::RIGHT,
+        "left" => key_codes::LEFT,
+        "home" => key_codes::HOME,
+        "end" => key_codes::END,
+        "f1" => b"\x1bOP",
+        "f2" => b"\x1bOQ",
+        "f3" => b"\x1bOR",
+        "f4" => b"\x1bOS",
+        "f5" => b"\x1b[15~",
+        "f6" => b"\x1b[17~",
+        "f7" => b"\x1b[18~",
+        "f8" => b"\x1b[19~",
+        "f9" => b"\x1b[20~",
+        "f10" => b"\x1b[21~",
+        "f11" => b"\x1b[23~",
+        "f12" => b"\x1b[24~",
+        _ => return None,
+    };
+    let mut bytes = bytes.to_vec();
+    if mode.contains(TermMode::APP_CURSOR)
+        && matches!(key, "up" | "down" | "left" | "right" | "home" | "end")
+    {
+        bytes[1] = b'O';
+    }
+    Some(bytes)
+}
+
 impl Focusable for TerminalView {
-    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
 }
@@ -805,190 +566,97 @@ impl Render for TerminalView {
         if std::mem::take(&mut self.focus_on_render) {
             window.focus(&self.focus_handle);
         }
-
         let theme = theme_colors();
-        let bg_color = theme.terminal_bg;
-        let border_color = theme.border_default;
-        let header_bg = theme.bg_tertiary;
-        let text_muted = theme.text_muted;
-        let accent_color = theme.accent_primary;
-
-        let (render_start, render_end) = self.visible_line_range();
-        let cursor_line = self.cursor_absolute_line();
-        let total_lines = self.state.total_lines();
-        let visible_rows = self.state.rows();
-
-        let thumb_size = self.scrollbar_thumb_size();
-        let scroll_progress = self.scroll_progress();
-        let scrollbar_track_height = TERMINAL_CONTENT_HEIGHT - 8.0;
-        let thumb_height = (thumb_size * scrollbar_track_height).max(20.0);
-        let thumb_offset = scroll_progress * (scrollbar_track_height - thumb_height);
-
-        let lines_to_render: Vec<_> = (render_start..render_end)
-            .filter_map(|idx| self.state.line(idx).map(|line| (idx, line.clone())))
-            .collect();
-
-        self.update_cursor_blink();
-
+        let view = cx.entity();
+        let status = self.error.clone().unwrap_or_else(|| match &self.status {
+            Status::Exited(code) => format!("Exited ({code})"),
+            Status::Failed(e) => format!("Failed: {e}"),
+            state => format!("{state:?}"),
+        });
+        let offset = self.engine.term.grid().display_offset();
+        let title = self.engine.title.as_deref().unwrap_or("Terminal");
         div()
             .id("terminal-panel")
             .key_context("Terminal")
             .track_focus(&self.focus_handle)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                this.handle_key_down(event, window, cx);
-                cx.stop_propagation();
-            }))
-            .on_scroll_wheel(cx.listener(Self::handle_scroll))
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::handle_mouse_down))
-            .on_mouse_move(cx.listener(Self::handle_mouse_move))
-            .on_mouse_up(MouseButton::Left, cx.listener(Self::handle_mouse_up))
-            .w_full()
-            .h_full()
-            .bg(bg_color)
-            .border_color(border_color)
+            .on_key_down(cx.listener(Self::key))
+            .size_full()
             .flex()
             .flex_col()
+            .bg(theme.terminal_bg)
             .child(
                 div()
                     .id("terminal-header")
-                    .h(px(36.0))
-                    .bg(header_bg)
-                    .border_b_1()
-                    .border_color(border_color)
+                    .h(px(34.))
+                    .flex_shrink_0()
+                    .bg(theme.bg_tertiary)
                     .flex()
                     .items_center()
-                    .justify_between()
-                    .px_4()
+                    .px_3()
+                    .gap_3()
+                    .text_xs()
+                    .text_color(theme.text_muted)
+                    .child(div().flex_1().truncate().child(format!(
+                        "{title} · Next shell in {}",
+                        self.directory.display()
+                    )))
+                    .child(if offset > 0 {
+                        format!("↑{offset}")
+                    } else {
+                        String::new()
+                    })
+                    .child(div().max_w(px(320.)).truncate().child(status))
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .gap_3()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(text_muted)
-                                    .child("TERMINAL"),
-                            )
-                            .child(
-                                div().text_xs().text_color(accent_color).child(
-                                    self.state.title().map(|s| s.to_string()).unwrap_or_else(
-                                        || {
-                                            self.state
-                                                .working_directory()
-                                                .to_string_lossy()
-                                                .to_string()
-                                        },
-                                    ),
-                                ),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(text_muted)
-                                    .child(format!("({}/{})", visible_rows, total_lines)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .gap_2()
-                            .items_center()
-                            .child(div().text_xs().text_color(text_muted).child(
-                                if self.state.scroll_offset() > 0 {
-                                    format!("↑{}", self.state.scroll_offset())
+                            .id("shell-action")
+                            .cursor_pointer()
+                            .text_sm()
+                            .text_color(theme.accent_primary)
+                            .child(match self.status {
+                                Status::Running | Status::Starting => "Terminate",
+                                Status::Stopping => "Stopping…",
+                                _ => "Restart",
+                            })
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                if view.pty.take().is_some() {
+                                    view.status = Status::Stopping;
                                 } else {
-                                    String::new()
-                                },
-                            ))
-                            .child(div().text_xs().text_color(text_muted).child(
-                                self.error.clone().unwrap_or_else(|| match &self.status {
-                                    Status::Exited(code) => format!("Exited ({code})"),
-                                    Status::Failed(e) => format!("Failed: {e}"),
-                                    state => format!("{state:?}"),
-                                }),
-                            ))
-                            .child(
-                                div()
-                                    .id("shell-action")
-                                    .cursor_pointer()
-                                    .text_sm()
-                                    .text_color(accent_color)
-                                    .child(match self.status {
-                                        Status::Running | Status::Starting => "Terminate",
-                                        Status::Stopping => "Stopping…",
-                                        _ => "Restart",
-                                    })
-                                    .on_click(cx.listener(|view, _, window, cx| {
-                                        if view.pty.take().is_some() {
-                                            view.status = Status::Stopping;
-                                        } else {
-                                            view.start(cx);
-                                        }
-                                        window.focus(&view.focus_handle);
-                                        cx.notify();
-                                    })),
-                            ),
+                                    view.start(cx);
+                                }
+                                window.focus(&view.focus_handle);
+                                cx.notify();
+                            })),
                     ),
             )
             .child(
                 div()
-                    .id("terminal-content-wrapper")
+                    .id("terminal-content")
                     .flex_1()
-                    .flex()
+                    .p_2()
                     .overflow_hidden()
-                    .child(
-                        div()
-                            .id("terminal-content")
-                            .flex_1()
-                            .overflow_y_scroll()
-                            .p(px(TERMINAL_PADDING))
-                            .font_family("JetBrains Mono")
-                            .text_size(px(13.0))
-                            .child(
-                                div().flex().flex_col().children(
-                                    (0..total_lines)
-                                        .map(|idx| {
-                                            let line = self.state.line(idx).cloned();
-                                            let is_cursor_line = idx == cursor_line;
-                                            if let Some(line) = line {
-                                                self.render_line(idx, &line, is_cursor_line)
-                                                    .into_any_element()
-                                            } else {
-                                                div().h(px(LINE_HEIGHT)).into_any_element()
-                                            }
-                                        })
-                                        .collect::<Vec<_>>(),
-                                ),
-                            ),
+                    .on_scroll_wheel(cx.listener(Self::scroll))
+                    .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+                    .on_mouse_move(cx.listener(Self::mouse_move))
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|view, event: &gpui::MouseUpEvent, _, _| {
+                            if !view.is_selecting {
+                                view.mouse_report(event.position, 0, true, event.modifiers.shift);
+                            }
+                            view.is_selecting = false;
+                        }),
                     )
                     .child(
-                        div()
-                            .id("terminal-scrollbar")
-                            .w(px(8.0))
-                            .h_full()
-                            .bg(header_bg)
-                            .flex()
-                            .flex_col()
-                            .p(px(2.0))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .bg(border_color)
-                                    .rounded(px(2.0))
-                                    .relative()
-                                    .child(
-                                        div()
-                                            .absolute()
-                                            .top(px(thumb_offset))
-                                            .left_0()
-                                            .right_0()
-                                            .h(px(thumb_height))
-                                            .bg(accent_color)
-                                            .rounded(px(2.0)),
-                                    ),
-                            ),
+                        canvas(
+                            move |bounds, _, cx| {
+                                view.update(cx, |view, _| view.layout(bounds));
+                                view
+                            },
+                            |_, view, window, cx| {
+                                view.update(cx, |view, cx| view.paint(window, cx))
+                            },
+                        )
+                        .size_full(),
                     ),
             )
     }
@@ -999,99 +667,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_terminal_view_visibility() {
-        let is_visible = false;
-        assert!(!is_visible);
+    fn key_sequences_follow_shell_modes() {
+        assert_eq!(
+            key_bytes("up", TermMode::NONE, false, false).unwrap(),
+            b"\x1b[A"
+        );
+        assert_eq!(
+            key_bytes("up", TermMode::APP_CURSOR, false, false).unwrap(),
+            b"\x1bOA"
+        );
+        assert_eq!(
+            key_bytes("c", TermMode::NONE, true, false).unwrap(),
+            key_codes::CTRL_C
+        );
+        assert_eq!(
+            key_bytes("d", TermMode::NONE, true, false).unwrap(),
+            key_codes::CTRL_D
+        );
     }
 
     #[test]
-    fn test_line_height_constant() {
-        assert_eq!(LINE_HEIGHT, 20.0);
-    }
-
-    #[test]
-    fn test_char_width_constant() {
-        assert!(CHAR_WIDTH > 0.0);
-    }
-
-    #[test]
-    fn test_cursor_blink_interval() {
-        assert!(CURSOR_BLINK_INTERVAL_MS > 0);
-        assert!(CURSOR_BLINK_INTERVAL_MS < 1000);
-    }
-
-    #[test]
-    fn test_selection_normalization() {
-        let start = (5, 10);
-        let end = (3, 5);
-
-        let (start_line, start_col, end_line, end_col) =
-            if start.0 > end.0 || (start.0 == end.0 && start.1 > end.1) {
-                (end.0, end.1, start.0, start.1)
-            } else {
-                (start.0, start.1, end.0, end.1)
-            };
-
-        assert_eq!(start_line, 3);
-        assert_eq!(start_col, 5);
-        assert_eq!(end_line, 5);
-        assert_eq!(end_col, 10);
-    }
-
-    #[test]
-    fn test_position_from_mouse_calculation() {
-        let x = TERMINAL_PADDING + CHAR_WIDTH * 5.0;
-        let y = TERMINAL_PADDING + 36.0 + LINE_HEIGHT * 3.0;
-
-        let col = ((x - TERMINAL_PADDING) / CHAR_WIDTH).max(0.0) as usize;
-        let row = ((y - TERMINAL_PADDING - 36.0) / LINE_HEIGHT).max(0.0) as usize;
-
-        assert_eq!(col, 5);
-        assert_eq!(row, 3);
-    }
-
-    #[test]
-    fn test_selection_same_line() {
-        let start = (5, 2);
-        let end = (5, 8);
-
-        let line = 5;
-        let col = 4;
-
-        let (start_line, start_col) = start;
-        let (end_line, end_col) = end;
-
-        let is_selected = if line < start_line || line > end_line {
-            false
-        } else if line == start_line && line == end_line {
-            col >= start_col && col < end_col
-        } else {
-            true
-        };
-
-        assert!(is_selected);
-    }
-
-    #[test]
-    fn test_selection_multi_line() {
-        let start = (3, 5);
-        let end = (6, 10);
-
-        let line = 4;
-        let col = 0;
-
-        let (start_line, start_col, end_line, _end_col) = (start.0, start.1, end.0, end.1);
-
-        let is_selected = if line < start_line || line > end_line {
-            false
-        } else if line == start_line {
-            col >= start_col
-        } else if line == end_line {
-            true
-        } else {
-            true
-        };
-
-        assert!(is_selected);
+    fn indexed_and_true_color_match() {
+        let theme = theme_colors();
+        let palette = Colors::default();
+        assert_eq!(
+            color(Color::Indexed(196), &palette, &theme),
+            gpui::rgb(0xff0000)
+        );
+        assert_eq!(
+            color(
+                Color::Spec(alacritty_terminal::vte::ansi::Rgb {
+                    r: 0x12,
+                    g: 0x34,
+                    b: 0x56
+                }),
+                &palette,
+                &theme
+            ),
+            gpui::rgb(0x123456)
+        );
     }
 }

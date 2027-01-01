@@ -142,8 +142,7 @@ impl Workspace {
         if let Some(terminal) = self.terminals.get(&tab_id) {
             terminal.clone()
         } else {
-            let path = self.current_path.clone();
-            let terminal = cx.new(|cx| TerminalView::new(cx).with_working_directory(path));
+            let terminal = cx.new(TerminalView::new);
             self.terminals.insert(tab_id, terminal.clone());
             terminal
         }

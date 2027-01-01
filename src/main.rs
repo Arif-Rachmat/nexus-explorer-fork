@@ -47,7 +47,8 @@ fn main() {
         adabraka_ui::init(cx);
         adabraka_ui::set_icon_base_path("assets/icons");
 
-        cx.set_global(GlobalSettings::default());
+        let settings = GlobalSettings::load();
+        cx.set_global(settings.clone());
 
         let mut window_manager = WindowManager::new();
 
@@ -68,7 +69,6 @@ fn main() {
         })
         .detach();
 
-        let settings = GlobalSettings::load();
         let should_restore = settings.restore_windows_on_start();
 
         if should_restore {
