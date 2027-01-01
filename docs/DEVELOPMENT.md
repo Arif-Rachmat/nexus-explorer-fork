@@ -9,7 +9,7 @@ Use rustup with the repository's `rust-toolchain.toml`. The pinned compiler is t
 - Linux needs a C toolchain, pkg-config and the development packages in [CI](../.github/workflows/ci.yml). To display the application, use an authorized X11 or Wayland session and a working Vulkan driver. Software Vulkan is suitable for smoke tests only.
 - macOS needs Xcode Command Line Tools. Windows needs the MSVC Rust target, Visual Studio C++ build tools and Windows SDK. Use native runners for terminal tests.
 
-Build with `cargo build --locked`. Launch with `cargo run --locked` from the checkout so the filesystem asset loader finds `assets/`. Use an isolated account or disposable profile for GUI checks. Keep production data, credentials, shell startup files and real disks out of test fixtures.
+Build with `cargo build --locked`. Launch with `cargo run --locked`. Internal SVG icons are embedded in debug and release builds. Staging the desktop launcher and application icon is a separate packaging step. Use an isolated account or disposable profile for GUI checks. Keep production data, credentials, shell startup files and real disks out of test fixtures.
 
 ## Checks
 
@@ -62,6 +62,9 @@ The optional `terminal` object in `nexus-explorer/settings.json` under the platf
 ```json
 {
   "terminal": {
+    "shell": null,
+    "shell_args": [],
+    "cursor": "block",
     "font_family": "JetBrains Mono",
     "font_size": 13,
     "line_height": 1.4,
@@ -72,8 +75,12 @@ The optional `terminal` object in `nexus-explorer/settings.json` under the platf
 
 Use a monospaced family with the glyphs your prompt needs. Size is in logical pixels (8–48), line height is a multiplier (1–3, at least the font height) and history is capped at 100,000 rows. On Unix an absolute `SHELL` pointing to a file takes precedence over the account shell. Windows uses the system command interpreter.
 
-## Current evidence
+Set `shell` to an absolute executable path and `shell_args` to an array of literal strings. For example, use `"/bin/zsh"` and `["-l"]` on a system with Zsh at that path. Arguments require an explicit executable. Select `block`, `beam` or `underline` for the steady cursor. Applications can override its shape. Treat the settings file as trusted executable configuration.
 
-On the Phase 00 branch, the locked all-target build passed on Debian 13 x86-64 with Rust 1.92.0. The local run executed 777 library and 12 integration tests with no failures or ignored tests. Focused rustfmt checks passed for the PTY, engine, terminal view and search tests. Repository-wide formatting still reports differences in 98 Rust files, and strict Clippy fails. Keep cleanup separate from behavior changes.
+With the terminal focused, Ctrl+Shift+F6 moves focus to the header action. Enter or Space activates it. Escape or Tab returns to the shell. Test with a disposable session because Terminate interrupts active work.
 
-X11 with software Vulkan showed colored text, a 13×113 PTY, retained final output and status 7, mouse restart, unchanged pending input during directory navigation, and Zsh exit, Enter restart and Ctrl+D. The manual smoke run preceded the final synchronized-update timer change. The PTY module and its tests also type-checked in isolation for x86_64-pc-windows-msvc and aarch64-apple-darwin. These checks do not cover native execution or full application builds on those platforms. Wayland, themed prompts, hardware performance and packaged installations remain unverified.
+## Regression checks and release gates
+
+Run `cargo test --locked --lib sustained_output -- --nocapture` to time 384 KiB of styled Unicode text in a headless engine and check history eviction. Compare like build profiles on the same hardware. Measure GUI responsiveness separately. Use `cargo test --locked --bin nexus-explorer` for an empty installation directory fixture.
+
+Before release, check the native matrix at the exact candidate commit. Verify Wayland, X11, macOS and Windows with real keyboards, screen readers, themed prompts, hardware rendering and staged installs from arbitrary working directories. Confirm rollback and data recovery using disposable files. No signing or publication is implied by a successful test run.

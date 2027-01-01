@@ -20,6 +20,6 @@ Use [alacritty_terminal 0.25.1](https://docs.rs/alacritty_terminal/0.25.1/alacri
 
 ## Validation and remaining work
 
-Run the [terminal checks](../DEVELOPMENT.md#terminal-checks). Confirm actual Windows ConPTY shutdown, macOS PTYs, screen reader behavior, advanced mouse/key modes, IME, font fallback, ligatures and complex emoji sequences before expanding support claims. Current display uses a steady cursor. Profile idle wakeups, output throughput and per-cell shaping before tuning. Shell/argument profiles, richer appearance and restart policy settings are follow-up work. There is no automatic restart.
+Run the [terminal checks](../DEVELOPMENT.md#terminal-checks). Confirm actual Windows ConPTY shutdown, macOS PTYs, screen reader behavior, advanced mouse/key modes, IME, font fallback, ligatures and complex emoji sequences before expanding support claims. Current display uses a steady cursor. Profile idle wakeups, output throughput and per-cell shaping before tuning. An optional absolute executable and literal arguments select the shell. Cursor shape defaults to a block. Blinking and restart policy settings remain follow-up work. There is no automatic restart.
 
 To roll back before merge, keep the prior checkout. After integration, revert the terminal changes in reverse dependency order, including the workspace and view changes before the model and dependency. No settings conversion is necessary. Keep baseline fixes independent.
