@@ -159,6 +159,36 @@ pub enum ArchiveError {
     ZipError(#[from] zip::result::ZipError),
 }
 
+// Check each existing component before applying overwrite policy. A lexical
+// prefix alone cannot confine writes through an existing directory symlink.
+fn extraction_path(root: &Path, name: &Path) -> io::Result<PathBuf> {
+    use std::path::Component;
+    let mut path = root.to_owned();
+    for part in name.components() {
+        match part {
+            Component::CurDir => continue,
+            Component::Normal(segment) => path.push(segment),
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Invalid archive path",
+                ))
+            }
+        }
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_symlink() => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Archive path crosses a symbolic link",
+                ))
+            }
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(path)
+}
+
 pub struct ArchiveManager {
     supported_formats: Vec<ArchiveFormat>,
 }
@@ -576,14 +606,10 @@ impl ArchiveManager {
             progress_callback(progress.clone());
 
             if file.encrypted() {
-                if options.password.is_some() {
-                    return Err(ArchiveError::PasswordRequired);
-                } else {
-                    return Err(ArchiveError::PasswordRequired);
-                }
+                return Err(ArchiveError::PasswordRequired);
             }
 
-            let out_path = options.destination.join(&file_name);
+            let out_path = extraction_path(&options.destination, Path::new(&file_name))?;
 
             if out_path.exists() {
                 match options.overwrite {
@@ -683,7 +709,7 @@ impl ArchiveManager {
             progress.update(&path, index, bytes_extracted);
             progress_callback(progress.clone());
 
-            let out_path = options.destination.join(&path);
+            let out_path = extraction_path(&options.destination, &entry.path()?)?;
 
             if out_path.exists() {
                 match options.overwrite {
@@ -710,9 +736,9 @@ impl ArchiveManager {
                 }
             }
 
-            entry
-                .unpack_in(&options.destination)
-                .map_err(|e| ArchiveError::ExtractionFailed(e.to_string()))?;
+            if !entry.unpack_in(&options.destination)? {
+                return Err(ArchiveError::InvalidArchive(path));
+            }
 
             bytes_extracted += size;
         }
@@ -746,22 +772,17 @@ impl ArchiveManager {
         sevenz_rust::decompress_file_with_extract_fn(
             archive_path,
             &options.destination,
-            |entry, reader, dest| {
-                let file_name = entry.name().to_string();
-                progress.update(&file_name, current_index, bytes_extracted);
+            |entry, reader, _| {
+                let file_name = entry.name();
+                progress.update(file_name, current_index, bytes_extracted);
                 progress_callback(progress.clone());
 
-                let out_path = dest.join(entry.name());
-
-                if out_path.exists() {
-                    match options.overwrite {
-                        OverwriteMode::Skip => {
-                            bytes_extracted += entry.size();
-                            current_index += 1;
-                            return Ok(false);
-                        }
-                        _ => {}
-                    }
+                let out_path = extraction_path(&options.destination, Path::new(file_name))?;
+                if out_path.exists() && options.overwrite == OverwriteMode::Skip {
+                    io::copy(reader, &mut io::sink())?;
+                    bytes_extracted += entry.size();
+                    current_index += 1;
+                    return Ok(true);
                 }
 
                 if entry.is_directory() {
@@ -826,5 +847,28 @@ impl ArchiveManager {
         io::copy(&mut zip_file, &mut out_file)?;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn confine_entries_to_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        assert_eq!(
+            extraction_path(root, Path::new("./a/b")).unwrap(),
+            root.join("a/b")
+        );
+        for name in ["../other", "a/../../other", "/other"] {
+            assert!(extraction_path(root, Path::new(name)).is_err());
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root, root.join("link")).unwrap();
+            assert!(extraction_path(root, Path::new("link/file")).is_err());
+        }
     }
 }

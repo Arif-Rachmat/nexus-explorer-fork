@@ -589,3 +589,31 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn seven_zip_preserves_relative_names_and_continues_after_skip() {
+    let temp = TempDir::new().unwrap();
+    let source = temp.path().join("source");
+    create_test_file(&source, "one", b"first");
+    create_test_file(&source, "two", b"second");
+    let archive = temp.path().join("files.7z");
+    sevenz_rust::compress_to_path(&source, &archive).unwrap();
+    let destination = temp.path().join("out");
+    let manager = ArchiveManager::new();
+    let entries = manager.list_contents(&archive).unwrap();
+    let files: Vec<_> = entries.iter().filter(|e| !e.is_dir).collect();
+    assert_eq!(files.len(), 2);
+    create_test_file(&destination, &files[0].path, b"keep");
+    let options = ExtractOptions {
+        destination: destination.clone(),
+        password: None,
+        overwrite: OverwriteMode::Skip,
+    };
+    manager.extract(&archive, &options, |_| {}).unwrap();
+    assert_eq!(fs::read(destination.join(&files[0].path)).unwrap(), b"keep");
+    let name = Path::new(&files[1].path);
+    assert_eq!(
+        fs::read(destination.join(name)).unwrap(),
+        fs::read(source.join(name.file_name().unwrap())).unwrap()
+    );
+}
