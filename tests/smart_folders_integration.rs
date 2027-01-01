@@ -1,6 +1,6 @@
 use file_explorer::models::{
-    CloudSyncStatus, DateFilter, FileEntry, FileType, IconKey, SearchQuery, SizeFilter,
-    SmartFolderManager, TagId,
+    CloudSyncStatus, FileEntry, FileType, IconKey, SearchQuery, SizeFilter, SmartFolderManager,
+    TagId,
 };
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -294,6 +294,6 @@ fn test_smart_folder_delete() {
     let id = manager.create("Test Folder".to_string(), query).unwrap();
 
     assert!(manager.get(id).is_some());
-    manager.delete(id);
+    manager.delete(id).unwrap();
     assert!(manager.get(id).is_none());
 }
