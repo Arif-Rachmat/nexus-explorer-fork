@@ -7,8 +7,8 @@ use alacritty_terminal::{
 };
 use gpui::{
     canvas, div, fill, font, point, px, size, App, Bounds, ClipboardItem, Context, FocusHandle,
-    Focusable, Font, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement, Pixels, Render, Rgba, ScrollWheelEvent,
+    Focusable, Font, InteractiveElement, IntoElement, KeyDownEvent, Modifiers, MouseButton,
+    MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Render, Rgba, ScrollWheelEvent,
     StatefulInteractiveElement, Styled, TextRun, Timer, Window,
 };
 use portable_pty::PtySize;
@@ -278,7 +278,7 @@ impl TerminalView {
                 self.send_input(self.engine.paste(&text).as_bytes());
             }
         } else if !mods.platform {
-            if let Some(bytes) = key_bytes(key, mode, mods.control, mods.shift) {
+            if let Some(bytes) = key_bytes(key, mode, mods) {
                 self.send_input(&bytes);
             } else if !mods.control {
                 let text = stroke.key_char.as_deref().unwrap_or(key);
@@ -536,13 +536,16 @@ fn color(color: Color, colors: &Colors, theme: &ThemeColors) -> Rgba {
     }
 }
 
-fn key_bytes(key: &str, mode: TermMode, control: bool, shift: bool) -> Option<Vec<u8>> {
-    if control && key.len() == 1 && key.as_bytes()[0].is_ascii_alphabetic() {
-        return Some(vec![key.as_bytes()[0] & 0x1f]);
+fn key_bytes(key: &str, mode: TermMode, mods: Modifiers) -> Option<Vec<u8>> {
+    if mods.control && key.len() == 1 {
+        let byte = key.as_bytes()[0].to_ascii_uppercase();
+        if (b'@'..=b'_').contains(&byte) {
+            return Some(vec![byte & 0x1f]);
+        }
     }
     let bytes: &[u8] = match key {
         "enter" => key_codes::ENTER,
-        "tab" if shift => b"\x1b[Z",
+        "tab" if mods.shift => b"\x1b[Z",
         "tab" => key_codes::TAB,
         "backspace" => key_codes::BACKSPACE,
         "escape" => key_codes::ESCAPE,
@@ -550,7 +553,7 @@ fn key_bytes(key: &str, mode: TermMode, control: bool, shift: bool) -> Option<Ve
         "pageup" => key_codes::PAGE_UP,
         "pagedown" => key_codes::PAGE_DOWN,
         "insert" => b"\x1b[2~",
-        "space" if control => b"\0",
+        "space" if mods.control => b"\0",
         "space" => b" ",
         "up" => key_codes::UP,
         "down" => key_codes::DOWN,
@@ -572,6 +575,22 @@ fn key_bytes(key: &str, mode: TermMode, control: bool, shift: bool) -> Option<Ve
         "f12" => b"\x1b[24~",
         _ => return None,
     };
+    // xterm encodes modified navigation and function keys as CSI,
+    // including when the unmodified key would use application mode.
+    let modifier = 1 + u8::from(mods.shift) + 2 * u8::from(mods.alt) + 4 * u8::from(mods.control);
+    if modifier > 1 && key != "tab" {
+        match bytes {
+            [0x1b, b'[' | b'O', code] => {
+                return Some(vec![0x1b, b'[', b'1', b';', b'0' + modifier, *code]);
+            }
+            [prefix @ .., b'~'] => {
+                let mut sequence = prefix.to_vec();
+                sequence.extend([b';', b'0' + modifier, b'~']);
+                return Some(sequence);
+            }
+            _ => {}
+        }
+    }
     let mut bytes = bytes.to_vec();
     if mode.contains(TermMode::APP_CURSOR)
         && matches!(key, "up" | "down" | "left" | "right" | "home" | "end")
@@ -695,21 +714,43 @@ mod tests {
     #[test]
     fn key_sequences_follow_shell_modes() {
         assert_eq!(
-            key_bytes("up", TermMode::NONE, false, false).unwrap(),
+            key_bytes("up", TermMode::NONE, Modifiers::default()).unwrap(),
             b"\x1b[A"
         );
         assert_eq!(
-            key_bytes("up", TermMode::APP_CURSOR, false, false).unwrap(),
+            key_bytes("up", TermMode::APP_CURSOR, Modifiers::default()).unwrap(),
             b"\x1bOA"
         );
         assert_eq!(
-            key_bytes("c", TermMode::NONE, true, false).unwrap(),
+            key_bytes("c", TermMode::NONE, Modifiers::control()).unwrap(),
             key_codes::CTRL_C
         );
         assert_eq!(
-            key_bytes("d", TermMode::NONE, true, false).unwrap(),
+            key_bytes("d", TermMode::NONE, Modifiers::control()).unwrap(),
             key_codes::CTRL_D
         );
+    }
+
+    #[test]
+    fn modified_keys_match_xterm_256color() {
+        for (key, mods, expected) in [
+            ("left", Modifiers::control(), "\x1b[1;5D"),
+            ("right", Modifiers::alt(), "\x1b[1;3C"),
+            ("delete", Modifiers::control(), "\x1b[3;5~"),
+            ("f1", Modifiers::shift(), "\x1b[1;2P"),
+            ("f5", Modifiers::control(), "\x1b[15;5~"),
+            ("tab", Modifiers::shift(), "\x1b[Z"),
+            ("[", Modifiers::control(), "\x1b"),
+            ("]", Modifiers::control(), "\x1d"),
+        ] {
+            for mode in [TermMode::NONE, TermMode::APP_CURSOR] {
+                assert_eq!(
+                    key_bytes(key, mode, mods).unwrap(),
+                    expected.as_bytes(),
+                    "{key}"
+                );
+            }
+        }
     }
 
     #[test]
