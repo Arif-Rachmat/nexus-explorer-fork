@@ -64,6 +64,10 @@ impl TerminalEngine {
         reply
     }
 
+    pub fn sync_deadline(&self) -> Option<std::time::Instant> {
+        self.parser.sync_timeout().sync_timeout()
+    }
+
     pub fn finish(&mut self) {
         self.parser.stop_sync(&mut self.term);
     }
@@ -187,7 +191,9 @@ mod tests {
     fn exit_flushes_incomplete_synchronized_update() {
         let mut vt = engine();
         vt.advance(b"\x1b[?2026hfinal");
+        assert!(vt.sync_deadline().is_some());
         vt.finish();
+        assert!(vt.sync_deadline().is_none());
         assert_eq!(vt.term.grid()[Line(0)][Column(4)].c, 'l');
     }
 }

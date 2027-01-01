@@ -376,6 +376,39 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn control_c_recovers_prompt_and_input() {
+        let (pty, events, _) = shell();
+        pty.write(b"printf '%s%s' read ing; read name\r").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut text = Vec::new();
+        while !String::from_utf8_lossy(&text).contains("reading") {
+            let PtyEvent::Output(bytes) = events.recv_deadline(deadline).unwrap() else {
+                panic!("shell ended before read");
+            };
+            text.extend(bytes);
+        }
+        pty.write(key_codes::CTRL_C).unwrap();
+        pty.write(b"\rexit 9\r").unwrap();
+        assert_eq!(finish(events).0, 9);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn termination_survives_backpressure() {
+        let (pty, events, _) = shell();
+        pty.write(b"while :; do echo 12345678901234567890; done\r")
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !events.is_full() {
+            assert!(Instant::now() < deadline, "output queue did not fill");
+            thread::sleep(Duration::from_millis(5));
+        }
+        drop(pty);
+        finish(events);
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn repeated_sessions_reap_every_child() {
         for _ in 0..100 {
             let (pty, events, pid) = shell();

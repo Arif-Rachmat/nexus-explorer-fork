@@ -45,6 +45,7 @@ pub struct TerminalView {
     focus_on_render: bool,
     error: Option<String>,
     output_task: Option<gpui::Task<()>>,
+    sync_timer: Option<gpui::Task<()>>,
 }
 
 impl TerminalView {
@@ -87,6 +88,7 @@ impl TerminalView {
             focus_on_render: false,
             error: None,
             output_task: None,
+            sync_timer: None,
         }
     }
 
@@ -123,6 +125,7 @@ impl TerminalView {
             }
         };
         self.pty = Some(pty);
+        self.sync_timer = None;
         self.status = Status::Starting;
         self.error = None;
         self.engine =
@@ -138,10 +141,14 @@ impl TerminalView {
                     .unwrap_or_else(|_| PtyEvent::Failed("PTY worker disconnected".into()));
                 let done = this
                     .update(cx, |view, cx| {
+                        let previous = view.engine.sync_deadline();
                         view.receive(event);
                         // Bound parsing work per dispatch, even with continuous output.
                         for event in events.try_iter().take(7) {
                             view.receive(event);
+                        }
+                        if view.engine.sync_deadline() != previous {
+                            view.arm_sync_timeout(cx);
                         }
                         cx.notify();
                         matches!(view.status, Status::Exited(_) | Status::Failed(_))
@@ -155,6 +162,25 @@ impl TerminalView {
                 }
             }
         }));
+    }
+
+    // Flush synchronized writes if the program never sends an end marker.
+    fn arm_sync_timeout(&mut self, cx: &mut Context<Self>) {
+        self.sync_timer = self.engine.sync_deadline().map(|end| {
+            cx.spawn(async move |this, cx| {
+                Timer::after(end.saturating_duration_since(std::time::Instant::now())).await;
+                let _ = this.update(cx, |view, cx| {
+                    if view.engine.sync_deadline() == Some(end) {
+                        view.engine.finish();
+                        let reply = view.engine.advance(&[]);
+                        if !reply.is_empty() {
+                            view.send_input(reply.as_bytes());
+                        }
+                        cx.notify();
+                    }
+                });
+            })
+        });
     }
 
     fn receive(&mut self, event: PtyEvent) {
