@@ -1,269 +1,260 @@
-use portable_pty::{native_pty_system, CommandBuilder, PtyPair, PtySize};
-use std::io::{Read, Write};
+//! Each shell owns a fresh pair of queues. Dropping the input sender requests
+//! shutdown, including when a tab disappears before startup completes.
+use flume::{Receiver, Sender};
+use portable_pty::{native_pty_system, Child, CommandBuilder, ExitStatus, MasterPty, PtySize};
+use std::io::{self, Read, Write};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 use std::thread;
-use thiserror::Error;
+use std::time::Duration;
 
+const IDLE: Duration = Duration::from_millis(8);
 
-pub const DEFAULT_PTY_COLS: u16 = 80;
-pub const DEFAULT_PTY_ROWS: u16 = 24;
-
-
-#[derive(Error, Debug)]
-pub enum PtyError {
-    #[error("Failed to create PTY: {0}")]
-    CreateFailed(String),
-    #[error("Failed to spawn shell: {0}")]
-    SpawnFailed(String),
-    #[error("Failed to write to PTY: {0}")]
-    WriteFailed(String),
-    #[error("Failed to read from PTY: {0}")]
-    ReadFailed(String),
-    #[error("Failed to resize PTY: {0}")]
-    ResizeFailed(String),
-    #[error("PTY not running")]
-    NotRunning,
+#[derive(Debug)]
+pub enum PtyEvent {
+    Started(Option<u32>),
+    Output(Vec<u8>),
+    Exited(u32),
+    Failed(String),
 }
 
+enum Input {
+    Bytes(Vec<u8>),
+    Resize(PtySize),
+}
 
 pub struct PtyService {
-    pty_pair: Option<PtyPair>,
-    writer: Option<Box<dyn Write + Send>>,
-    reader_thread: Option<thread::JoinHandle<()>>,
-    output_sender: flume::Sender<Vec<u8>>,
-    output_receiver: flume::Receiver<Vec<u8>>,
-    is_running: Arc<Mutex<bool>>,
-    working_directory: PathBuf,
-    cols: u16,
-    rows: u16,
+    input: Sender<Input>,
 }
 
 impl PtyService {
-    pub fn new() -> Self {
-        let (output_sender, output_receiver) = flume::unbounded();
-        Self {
-            pty_pair: None,
-            writer: None,
-            reader_thread: None,
-            output_sender,
-            output_receiver,
-            is_running: Arc::new(Mutex::new(false)),
-            working_directory: std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
-            cols: DEFAULT_PTY_COLS,
-            rows: DEFAULT_PTY_ROWS,
+    pub fn start(path: PathBuf, size: PtySize) -> io::Result<(Self, Receiver<PtyEvent>)> {
+        Self::spawn(CommandBuilder::new_default_prog(), path, size)
+    }
+
+    fn spawn(
+        mut cmd: CommandBuilder,
+        path: PathBuf,
+        size: PtySize,
+    ) -> io::Result<(Self, Receiver<PtyEvent>)> {
+        let (input, commands) = flume::bounded(128);
+        let (events, output) = flume::bounded(64);
+        thread::Builder::new()
+            .name("terminal-pty".into())
+            .spawn(move || {
+                let result = (|| -> io::Result<ExitStatus> {
+                    if !path.is_dir() {
+                        return Err(io::Error::new(
+                            io::ErrorKind::NotFound,
+                            "Shell directory unavailable",
+                        ));
+                    }
+                    cmd.cwd(path);
+                    cmd.env("TERM", "xterm-256color");
+                    cmd.env_remove("TERM_PROGRAM");
+                    cmd.env_remove("TMUX");
+                    let pair = native_pty_system()
+                        .openpty(size)
+                        .map_err(io::Error::other)?;
+                    let mut child = pair.slave.spawn_command(cmd).map_err(io::Error::other)?;
+                    drop(pair.slave);
+                    let _ = events.send(PtyEvent::Started(child.process_id()));
+                    let result = drive(pair.master, child.as_mut(), &commands, &events);
+                    // A transport error must not orphan the shell.
+                    if result.is_err() && matches!(child.try_wait(), Ok(None)) {
+                        let _ = child.kill();
+                        child.wait()?;
+                    }
+                    result
+                })();
+                let _ = events.send(match result {
+                    Ok(status) => PtyEvent::Exited(status.exit_code()),
+                    Err(err) => PtyEvent::Failed(err.to_string()),
+                });
+            })?;
+        Ok((Self { input }, output))
+    }
+
+    pub fn write(&self, bytes: &[u8]) -> Result<(), &'static str> {
+        if bytes.len() > 1024 * 1024 {
+            return Err("Terminal input exceeds 1 MiB");
         }
+        self.send(Input::Bytes(bytes.to_vec()))
     }
 
-    pub fn with_working_directory(mut self, path: PathBuf) -> Self {
-        self.working_directory = path;
-        self
+    pub fn resize(&self, size: PtySize) -> Result<(), &'static str> {
+        self.send(Input::Resize(size))
     }
 
-    pub fn with_size(mut self, cols: u16, rows: u16) -> Self {
-        self.cols = cols;
-        self.rows = rows;
-        self
+    fn send(&self, input: Input) -> Result<(), &'static str> {
+        self.input.try_send(input).map_err(|e| match e {
+            flume::TrySendError::Full(_) => "Terminal input queue full",
+            flume::TrySendError::Disconnected(_) => "Shell is no longer running",
+        })
     }
+}
 
-    pub fn is_running(&self) -> bool {
-        self.is_running.lock().map(|guard| *guard).unwrap_or(false)
+#[cfg(unix)]
+fn drive(
+    master: Box<dyn MasterPty + Send>,
+    child: &mut dyn Child,
+    commands: &Receiver<Input>,
+    events: &Sender<PtyEvent>,
+) -> io::Result<ExitStatus> {
+    use std::os::fd::BorrowedFd;
+
+    let fd = master
+        .as_raw_fd()
+        .ok_or_else(|| io::Error::other("Missing PTY descriptor"))?;
+    // SAFETY: master owns this open descriptor for the duration of the borrow.
+    let fd = unsafe { BorrowedFd::borrow_raw(fd) };
+    let mut stream = std::fs::File::from(fd.try_clone_to_owned()?);
+    // A stalled foreground program must not block shutdown or output draining.
+    use std::os::fd::AsRawFd;
+    let mut nonblocking: libc::c_int = 1;
+    // SAFETY: FIONBIO takes a pointer to a live int and does not retain it.
+    if unsafe { libc::ioctl(stream.as_raw_fd(), libc::FIONBIO, &mut nonblocking) } < 0 {
+        return Err(io::Error::last_os_error());
     }
-
-    pub fn output_receiver(&self) -> &flume::Receiver<Vec<u8>> {
-        &self.output_receiver
-    }
-
-    pub fn working_directory(&self) -> &PathBuf {
-        &self.working_directory
-    }
-
-    pub fn set_working_directory(&mut self, path: PathBuf) {
-        self.working_directory = path;
-    }
-
-
-    pub fn start(&mut self) -> Result<(), PtyError> {
-        if self.is_running() {
-            return Ok(());
+    let mut buffer = [0; 8192];
+    let mut pending = Vec::new();
+    let mut offset = 0;
+    let mut status = None;
+    let mut drained = 0;
+    loop {
+        if status.is_none() {
+            status = child.try_wait()?;
+            if status.is_none() && (commands.is_disconnected() || events.is_disconnected()) {
+                child.kill()?;
+                status = Some(child.wait()?);
+            }
         }
-
-        let pty_system = native_pty_system();
-        let pty_pair = pty_system
-            .openpty(PtySize {
-                rows: self.rows,
-                cols: self.cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|e| PtyError::CreateFailed(e.to_string()))?;
-
-        let shell = get_default_shell();
-
-        let mut cmd = CommandBuilder::new(&shell);
-        cmd.cwd(&self.working_directory);
-
-        if let Ok(term) = std::env::var("TERM") {
-            cmd.env("TERM", term);
-        } else {
-            cmd.env("TERM", "xterm-256color");
-        }
-
-        let _child = pty_pair
-            .slave
-            .spawn_command(cmd)
-            .map_err(|e| PtyError::SpawnFailed(e.to_string()))?;
-
-        let writer = pty_pair
-            .master
-            .take_writer()
-            .map_err(|e| PtyError::CreateFailed(e.to_string()))?;
-
-        let mut reader = pty_pair
-            .master
-            .try_clone_reader()
-            .map_err(|e| PtyError::CreateFailed(e.to_string()))?;
-
-        *self.is_running.lock().unwrap() = true;
-        let is_running = Arc::clone(&self.is_running);
-        let output_sender = self.output_sender.clone();
-
-        let reader_thread = thread::spawn(move || {
-            let mut buffer = [0u8; 4096];
-            loop {
-                if !*is_running.lock().unwrap() {
-                    break;
+        // Check for exit before reading. Descendants may still hold a slave:
+        // finish once the shell is reaped and its buffered bytes are drained.
+        let idle = match stream.read(&mut buffer) {
+            Ok(0) => true,
+            Ok(n) => {
+                if status.is_some() {
+                    // Bound a surviving descendant that continues writing after shell exit.
+                    drained += n;
+                    if drained > 1024 * 1024 {
+                        return Err(io::Error::other("PTY output continued after shell exit"));
+                    }
                 }
+                if events.send(PtyEvent::Output(buffer[..n].to_vec())).is_err() {
+                    if let Some(exit) = status {
+                        return Ok(exit);
+                    }
+                    continue;
+                }
+                false
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e)
+                if e.kind() == io::ErrorKind::WouldBlock || e.raw_os_error() == Some(libc::EIO) =>
+            {
+                true
+            }
+            Err(e) => return Err(e),
+        };
+        if let Some(exit) = &status {
+            if idle || events.is_disconnected() {
+                return Ok(exit.clone());
+            }
+            continue;
+        }
+        if offset == pending.len() {
+            let timeout = if idle { IDLE } else { Duration::ZERO };
+            match commands.recv_timeout(timeout) {
+                Ok(Input::Bytes(bytes)) => {
+                    pending = bytes;
+                    offset = 0;
+                }
+                Ok(Input::Resize(size)) => {
+                    master.resize(size).map_err(io::Error::other)?;
+                    continue;
+                }
+                Err(_) => continue,
+            }
+        }
+        if offset < pending.len() {
+            match stream.write(&pending[offset..]) {
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Ok(n) => offset += n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    if idle {
+                        thread::sleep(IDLE);
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
 
+#[cfg(windows)]
+fn drive(
+    master: Box<dyn MasterPty + Send>,
+    child: &mut dyn Child,
+    commands: &Receiver<Input>,
+    events: &Sender<PtyEvent>,
+) -> io::Result<ExitStatus> {
+    let mut reader = master.try_clone_reader().map_err(io::Error::other)?;
+    let mut writer = master.take_writer().map_err(io::Error::other)?;
+    // ConPTY's synchronous pipes require independent readers and writers.
+    // Keep draining output while closing the pseudoconsole, then join off-UI.
+    thread::scope(|scope| {
+        let (writes, input) = flume::bounded::<Vec<u8>>(128);
+        let read = scope.spawn(move || -> io::Result<()> {
+            let mut buffer = [0; 8192];
+            loop {
                 match reader.read(&mut buffer) {
-                    Ok(0) => {
-                        *is_running.lock().unwrap() = false;
-                        break;
-                    }
+                    Ok(0) => return Ok(()),
                     Ok(n) => {
-                        let data = buffer[..n].to_vec();
-                        if output_sender.send(data).is_err() {
-                            break;
-                        }
+                        let _ = events.send(PtyEvent::Output(buffer[..n].to_vec()));
                     }
-                    Err(e) => {
-                        if e.kind() != std::io::ErrorKind::WouldBlock {
-                            *is_running.lock().unwrap() = false;
-                            break;
-                        }
-                    }
+                    Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return Ok(()),
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(e),
                 }
             }
         });
-
-        self.pty_pair = Some(pty_pair);
-        self.writer = Some(writer);
-        self.reader_thread = Some(reader_thread);
-
-        Ok(())
-    }
-
-
-    pub fn stop(&mut self) {
-        *self.is_running.lock().unwrap() = false;
-
-        self.writer = None;
-        self.pty_pair = None;
-
-        if let Some(handle) = self.reader_thread.take() {
-            let _ = handle.join();
-        }
-    }
-
-
-    pub fn write(&mut self, data: &[u8]) -> Result<(), PtyError> {
-        if let Some(writer) = &mut self.writer {
-            writer
-                .write_all(data)
-                .map_err(|e| PtyError::WriteFailed(e.to_string()))?;
-            writer
-                .flush()
-                .map_err(|e| PtyError::WriteFailed(e.to_string()))?;
+        let write = scope.spawn(move || -> io::Result<()> {
+            for bytes in input {
+                writer.write_all(&bytes)?;
+            }
             Ok(())
-        } else {
-            Err(PtyError::NotRunning)
-        }
-    }
-
-
-    pub fn write_str(&mut self, s: &str) -> Result<(), PtyError> {
-        self.write(s.as_bytes())
-    }
-
-
-    pub fn resize(&mut self, cols: u16, rows: u16) -> Result<(), PtyError> {
-        self.cols = cols;
-        self.rows = rows;
-
-        if let Some(pty_pair) = &self.pty_pair {
-            pty_pair
-                .master
-                .resize(PtySize {
-                    rows,
-                    cols,
-                    pixel_width: 0,
-                    pixel_height: 0,
-                })
-                .map_err(|e| PtyError::ResizeFailed(e.to_string()))?;
-        }
-        Ok(())
-    }
-
-
-    pub fn try_recv(&self) -> Option<Vec<u8>> {
-        self.output_receiver.try_recv().ok()
-    }
-
-
-    pub fn drain_output(&self) -> Vec<u8> {
-        let mut output = Vec::new();
-        while let Ok(data) = self.output_receiver.try_recv() {
-            output.extend(data);
-        }
-        output
-    }
+        });
+        let result = (|| loop {
+            if let Some(status) = child.try_wait()? {
+                return Ok(status);
+            }
+            if commands.is_disconnected()
+                || events.is_disconnected()
+                || read.is_finished()
+                || write.is_finished()
+            {
+                child.kill()?;
+                return child.wait();
+            }
+            match commands.recv_timeout(IDLE) {
+                Ok(Input::Bytes(bytes)) => writes
+                    .try_send(bytes)
+                    .map_err(|_| io::Error::other("Terminal writer unavailable"))?,
+                Ok(Input::Resize(size)) => master.resize(size).map_err(io::Error::other)?,
+                Err(_) => (),
+            }
+        })();
+        drop(writes);
+        drop(master);
+        read.join()
+            .map_err(|_| io::Error::other("Terminal reader failed"))??;
+        write
+            .join()
+            .map_err(|_| io::Error::other("Terminal writer failed"))??;
+        result
+    })
 }
-
-impl Default for PtyService {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Drop for PtyService {
-    fn drop(&mut self) {
-        self.stop();
-    }
-}
-
-
-fn get_default_shell() -> String {
-    #[cfg(target_os = "windows")]
-    {
-        std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_string())
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string())
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string())
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    {
-        std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string())
-    }
-}
-
 
 pub mod key_codes {
     pub const ENTER: &[u8] = b"\r";
@@ -291,30 +282,98 @@ pub mod key_codes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
-    #[test]
-    fn test_pty_service_creation() {
-        let service = PtyService::new();
-        assert!(!service.is_running());
+    fn shell() -> (PtyService, Receiver<PtyEvent>, u32) {
+        #[cfg(unix)]
+        let cmd = CommandBuilder::new("/bin/sh");
+        #[cfg(windows)]
+        let cmd = CommandBuilder::new("cmd.exe");
+        let (pty, events) =
+            PtyService::spawn(cmd, std::env::temp_dir(), PtySize::default()).unwrap();
+        let PtyEvent::Started(Some(pid)) = events.recv_timeout(Duration::from_secs(5)).unwrap()
+        else {
+            panic!("shell did not start");
+        };
+        (pty, events, pid)
+    }
+
+    fn finish(events: Receiver<PtyEvent>) -> (u32, String) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut output = Vec::new();
+        loop {
+            match events.recv_deadline(deadline).expect("shell did not exit") {
+                PtyEvent::Output(bytes) => output.extend(bytes),
+                PtyEvent::Exited(code) => {
+                    return (code, String::from_utf8_lossy(&output).into_owned())
+                }
+                other => panic!("{other:?}"),
+            }
+        }
     }
 
     #[test]
-    fn test_pty_service_with_working_directory() {
-        let path = PathBuf::from("/tmp");
-        let service = PtyService::new().with_working_directory(path.clone());
-        assert_eq!(service.working_directory(), &path);
+    fn invalid_program_reports_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let cmd = CommandBuilder::new(dir.path().join("no-such-shell"));
+        let (_pty, events) = PtyService::spawn(cmd, dir.path().into(), PtySize::default()).unwrap();
+        assert!(matches!(
+            events.recv_timeout(Duration::from_secs(5)),
+            Ok(PtyEvent::Failed(_))
+        ));
     }
 
     #[test]
-    fn test_pty_service_with_size() {
-        let service = PtyService::new().with_size(120, 40);
-        assert_eq!(service.cols, 120);
-        assert_eq!(service.rows, 40);
+    fn exit_preserves_final_output_and_status() {
+        let (pty, events, _) = shell();
+        #[cfg(unix)]
+        pty.write(b"printf '%s%s' final output; exit 7\r").unwrap();
+        #[cfg(windows)]
+        pty.write(b"echo finaloutput & exit 7\r").unwrap();
+        let (code, text) = finish(events);
+        assert_eq!(code, 7);
+        assert!(text.contains("finaloutput"), "{text}");
     }
 
     #[test]
-    fn test_get_default_shell() {
-        let shell = get_default_shell();
-        assert!(!shell.is_empty());
+    fn terminate_waits_for_child_off_caller_thread() {
+        let (pty, events, _) = shell();
+        drop(pty);
+        finish(events);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resize_and_control_d() {
+        let (pty, events, _) = shell();
+        pty.resize(PtySize {
+            cols: 99,
+            rows: 31,
+            ..Default::default()
+        })
+        .unwrap();
+        pty.write(b"stty size\r").unwrap();
+        pty.write(key_codes::CTRL_D).unwrap();
+        let (_, text) = finish(events);
+        assert!(text.contains("31 99"), "{text}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn repeated_sessions_reap_every_child() {
+        for _ in 0..100 {
+            let (pty, events, pid) = shell();
+            pty.write(b"exit 0\r").unwrap();
+            assert_eq!(finish(events).0, 0);
+            // SAFETY: WNOHANG never blocks and a null status discards the code.
+            assert_eq!(
+                unsafe { libc::waitpid(pid as i32, std::ptr::null_mut(), libc::WNOHANG) },
+                -1
+            );
+            assert_eq!(
+                io::Error::last_os_error().raw_os_error(),
+                Some(libc::ECHILD)
+            );
+        }
     }
 }

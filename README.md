@@ -19,7 +19,7 @@ Some operations still wait for filesystem work on the UI thread. See the [roadma
 - **Fuzzy Search** - Powered by `nucleo` (from Helix editor)
 - **Multiple View Modes** - List, Grid, Column, and Dual-Pane views
 - **Quick Look** - Preview files without opening them
-- **Integrated Terminal** - Full terminal emulator built-in
+- **Integrated Terminal** - Per-tab shell sessions
 - **Smart Folders** - Save complex search queries as virtual folders
 - **Tags & Favorites** - Organize files with color-coded tags
 - **Tabs & Multi-Window** - Work with multiple locations simultaneously
@@ -37,7 +37,7 @@ Some operations still wait for filesystem work on the UI thread. See the [roadma
 ### Integrated Terminal
 ![Nexus Explorer - Integrated Terminal](assets/screenshots/color_terminal.png)
 
-Each tab maintains its own terminal instance with full state preservation. The terminal automatically follows your folder navigation, eliminating the need to manually `cd` when browsing directories.
+Each file tab has its own shell. Hiding the panel preserves the session. After exit, review the output and choose **Restart**. A new shell starts in the current file tab directory. Navigation never types commands into a running program. Closing the tab terminates its shell.
 
 ## Installation
 

@@ -156,16 +156,10 @@ impl Workspace {
     }
 
 
-    fn create_terminal_for_tab(
-        &mut self,
-        tab_id: crate::models::TabId,
-        path: PathBuf,
-        cx: &mut Context<Self>,
-    ) {
-        let terminal = cx.new(|cx| TerminalView::new(cx).with_working_directory(path));
-        self.terminals.insert(tab_id, terminal);
+    fn show_terminal(&mut self, cx: &mut Context<Self>) {
+        let terminal = self.get_or_create_terminal(cx);
+        terminal.update(cx, |view, cx| view.show(self.current_path.clone(), cx));
     }
-
 
     fn remove_terminal_for_tab(&mut self, tab_id: crate::models::TabId) {
         self.terminals.remove(&tab_id);
@@ -267,11 +261,6 @@ impl Workspace {
                 status_bar_view.set_view_mode(view_mode, cx);
                 status_bar_view
             });
-
-            let initial_terminal =
-                cx.new(|cx| TerminalView::new(cx).with_working_directory(initial_path.clone()));
-            let mut terminals = HashMap::new();
-            terminals.insert(crate::models::TabId::new(0), initial_terminal);
 
             let quick_look = cx.new(|cx| QuickLookView::new(cx));
 
@@ -440,12 +429,12 @@ impl Workspace {
                 if let Some(closed_tab_id) = tab_bar.update(cx, |view, _| view.take_pending_close())
                 {
                     workspace.remove_terminal_for_tab(closed_tab_id);
+                    let path = tab_bar.read(cx).active_path().to_path_buf();
+                    workspace.load_directory(path, cx);
                 }
 
                 if tab_bar.update(cx, |view, _| view.take_pending_new_tab()) {
-                    let tab_id = workspace.tab_bar.read(cx).tab_state().active_tab_id();
                     let path = workspace.tab_bar.read(cx).active_path().to_path_buf();
-                    workspace.create_terminal_for_tab(tab_id, path.clone(), cx);
                     workspace.load_directory(path, cx);
                 }
             })
@@ -462,7 +451,7 @@ impl Workspace {
                 preview: None,
                 theme_picker,
                 status_bar,
-                terminals,
+                terminals: HashMap::new(),
                 quick_look,
                 toast_manager,
                 tab_bar,
@@ -568,8 +557,11 @@ impl Workspace {
                 self.refresh_current_directory(cx);
             }
             ToolAction::OpenTerminalHere => {
-                self.is_terminal_open = true;
-                cx.notify();
+                if self.is_terminal_open {
+                    self.show_terminal(cx);
+                } else {
+                    self.toggle_terminal(cx);
+                }
             }
             ToolAction::ToggleHiddenFiles => {
                 let show_hidden = self.sidebar.read(cx).show_hidden_files();
@@ -2483,6 +2475,9 @@ impl Workspace {
             view.set_current_directory(&path, cx);
         });
 
+        if self.is_terminal_open {
+            self.show_terminal(cx);
+        }
         cx.notify();
     }
 
@@ -2555,13 +2550,8 @@ impl Workspace {
             view.set_current_directory(&path, cx);
         });
 
-        if self.is_terminal_open {
-            if let Some(terminal) = self.active_terminal(cx) {
-                let terminal_path = path.clone();
-                terminal.update(cx, |terminal, _| {
-                    terminal.change_directory(terminal_path);
-                });
-            }
+        if let Some(terminal) = self.active_terminal(cx) {
+            terminal.update(cx, |view, _| view.set_working_directory(path));
         }
 
         cx.notify();
@@ -2627,13 +2617,8 @@ impl Workspace {
                     view.set_current_directory(&prev_path, cx);
                 });
 
-                if self.is_terminal_open {
-                    if let Some(terminal) = self.active_terminal(cx) {
-                        let terminal_path = prev_path.clone();
-                        terminal.update(cx, |terminal, _| {
-                            terminal.change_directory(terminal_path);
-                        });
-                    }
+                if let Some(terminal) = self.active_terminal(cx) {
+                    terminal.update(cx, |view, _| view.set_working_directory(prev_path));
                 }
 
                 cx.notify();
@@ -2660,21 +2645,7 @@ impl Workspace {
         self.is_terminal_open = !self.is_terminal_open;
 
         if self.is_terminal_open {
-            let terminal = self.get_or_create_terminal(cx);
-            let current_path = self.current_path.clone();
-            terminal.update(cx, |terminal, _| {
-                terminal.set_working_directory(current_path);
-                terminal.set_visible(true);
-                if !terminal.is_running() {
-                    let _ = terminal.start();
-                }
-            });
-        } else {
-            if let Some(terminal) = self.active_terminal(cx) {
-                terminal.update(cx, |terminal, _| {
-                    terminal.set_visible(false);
-                });
-            }
+            self.show_terminal(cx);
         }
 
         self.status_bar.update(cx, |view, cx| {
@@ -2825,8 +2796,9 @@ impl Workspace {
         if self.tabs_enabled {
             let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
             self.tab_bar.update(cx, |view, cx| {
-                view.open_tab(home, cx);
+                view.open_tab(home.clone(), cx);
             });
+            self.load_directory(home, cx);
         } else {
             let path = self.current_path.clone();
             cx.defer(move |cx| {
@@ -2843,6 +2815,8 @@ impl Workspace {
         if self.tabs_enabled {
             let tab_count = self.tab_bar.read(cx).tab_count();
             if tab_count > 1 {
+                let id = self.tab_bar.read(cx).tab_state().active_tab_id();
+                self.remove_terminal_for_tab(id);
                 self.tab_bar.update(cx, |view, cx| {
                     view.tab_state_mut().close_active_tab();
                     cx.notify();

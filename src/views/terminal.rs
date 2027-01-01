@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::models::{
-    key_codes, theme_colors, AnsiParser, ClearMode, ParsedSegment, PtyService, TerminalState,
+    key_codes, theme_colors, AnsiParser, ClearMode, ParsedSegment, PtyEvent, PtyService,
+    TerminalState,
 };
-
 
 const LINE_HEIGHT: f32 = 20.0;
 
@@ -21,16 +21,26 @@ const TERMINAL_CONTENT_HEIGHT: f32 = 260.0;
 
 const OVERSCAN_LINES: usize = 3;
 
-
 const CURSOR_BLINK_INTERVAL_MS: u64 = 530;
 
+#[derive(Debug, PartialEq)]
+enum Status {
+    Created,
+    Starting,
+    Running,
+    Stopping,
+    Exited(u32),
+    Failed(String),
+}
 
 pub struct TerminalView {
     state: TerminalState,
     parser: AnsiParser,
     pty: Option<PtyService>,
     focus_handle: FocusHandle,
-    is_visible: bool,
+    status: Status,
+    focus_on_render: bool,
+    error: Option<String>,
     cursor_blink: bool,
     cursor_blink_state: bool,
     last_blink_time: Instant,
@@ -39,7 +49,7 @@ pub struct TerminalView {
     is_selecting: bool,
     scroll_handle: ScrollHandle,
     viewport_height: f32,
-    polling_started: bool,
+    output_task: Option<gpui::Task<()>>,
 }
 
 impl TerminalView {
@@ -49,7 +59,9 @@ impl TerminalView {
             parser: AnsiParser::new(),
             pty: None,
             focus_handle: cx.focus_handle(),
-            is_visible: false,
+            status: Status::Created,
+            focus_on_render: false,
+            error: None,
             cursor_blink: true,
             cursor_blink_state: true,
             last_blink_time: Instant::now(),
@@ -58,7 +70,7 @@ impl TerminalView {
             is_selecting: false,
             scroll_handle: ScrollHandle::new(),
             viewport_height: TERMINAL_CONTENT_HEIGHT,
-            polling_started: false,
+            output_task: None,
         }
     }
 
@@ -67,144 +79,95 @@ impl TerminalView {
         self
     }
 
-    pub fn is_visible(&self) -> bool {
-        self.is_visible
-    }
-
-    pub fn set_visible(&mut self, visible: bool) {
-        self.is_visible = visible;
-    }
-
-    pub fn toggle_visible(&mut self) {
-        self.is_visible = !self.is_visible;
-    }
-
-    pub fn focus(&self, window: &mut Window) {
-        window.focus(&self.focus_handle);
-    }
-
-    pub fn should_focus(&self) -> bool {
-        self.is_visible && self.is_running()
-    }
-
-    pub fn is_running(&self) -> bool {
-        self.pty.as_ref().map(|p| p.is_running()).unwrap_or(false)
-    }
-
-    pub fn working_directory(&self) -> &PathBuf {
-        self.state.working_directory()
+    pub fn show(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.set_working_directory(path);
+        self.focus_on_render = true;
+        if self.status == Status::Created {
+            self.start(cx);
+        }
+        cx.notify();
     }
 
     pub fn set_working_directory(&mut self, path: PathBuf) {
-        self.state.set_working_directory(path.clone());
-        if let Some(pty) = &mut self.pty {
-            pty.set_working_directory(path);
-        }
+        // This is the next launch directory. A live PTY may contain unsent input.
+        self.state.set_working_directory(path);
     }
 
+    fn is_running(&self) -> bool {
+        self.status == Status::Running
+    }
 
-    pub fn change_directory(&mut self, path: PathBuf) {
-        let is_running = self.is_running();
-        self.state.set_working_directory(path.clone());
-        if let Some(pty) = &mut self.pty {
-            pty.set_working_directory(path.clone());
-            if is_running {
-                let path_str = path.to_string_lossy();
-                let cd_cmd = format!("cd '{}'\n", path_str.replace("'", "'\\''"));
-                let _ = pty.write(cd_cmd.as_bytes());
+    fn start(&mut self, cx: &mut Context<Self>) {
+        if !matches!(
+            self.status,
+            Status::Created | Status::Exited(_) | Status::Failed(_)
+        ) {
+            return;
+        }
+        let size = portable_pty::PtySize {
+            cols: self.state.cols() as u16,
+            rows: self.state.rows() as u16,
+            ..Default::default()
+        };
+        let (pty, events) = match PtyService::start(self.state.working_directory().clone(), size) {
+            Ok(session) => session,
+            Err(e) => {
+                self.status = Status::Failed(e.to_string());
+                return;
             }
-        }
-    }
-
-
-    pub fn start_with_polling(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Result<(), String> {
-        if self.is_running() {
-            return Ok(());
-        }
-
-        let mut pty = PtyService::new()
-            .with_working_directory(self.state.working_directory().clone())
-            .with_size(self.state.cols() as u16, self.state.rows() as u16);
-
-        pty.start().map_err(|e| e.to_string())?;
+        };
         self.pty = Some(pty);
-        self.state.set_running(true);
-        self.is_visible = true;
-
-        self.polling_started = true;
-        cx.spawn_in(window, async move |this, cx| loop {
-            Timer::after(Duration::from_millis(16)).await;
-
-            let should_continue = this
-                .update(cx, |view, cx| {
-                    if !view.is_running() {
-                        view.polling_started = false;
-                        return false;
-                    }
-                    view.process_output();
-                    cx.notify();
-                    true
-                })
-                .unwrap_or(false);
-
-            if !should_continue {
-                break;
-            }
-        })
-        .detach();
-
-        window.focus(&self.focus_handle);
-
-        Ok(())
-    }
-
-
-    pub fn start(&mut self) -> Result<(), String> {
-        if self.is_running() {
-            return Ok(());
-        }
-
-        let mut pty = PtyService::new()
-            .with_working_directory(self.state.working_directory().clone())
-            .with_size(self.state.cols() as u16, self.state.rows() as u16);
-
-        pty.start().map_err(|e| e.to_string())?;
-        self.pty = Some(pty);
-        self.state.set_running(true);
-        self.is_visible = true;
-
-        Ok(())
-    }
-
-
-    pub fn stop(&mut self) {
-        if let Some(mut pty) = self.pty.take() {
-            pty.stop();
-        }
-        self.state.set_running(false);
-    }
-
-
-    pub fn restart(&mut self) -> Result<(), String> {
-        self.stop();
+        self.status = Status::Starting;
+        self.error = None;
         self.state.reset();
-        self.start()
+        self.parser = AnsiParser::new();
+        self.clear_selection();
+        // The task owns this session's only receiver. Dropping the view cancels
+        // it, even if the worker has yet to spawn the shell.
+        self.output_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let event = events
+                    .recv_async()
+                    .await
+                    .unwrap_or_else(|_| PtyEvent::Failed("PTY worker disconnected".into()));
+                let done = this
+                    .update(cx, |view, cx| {
+                        view.receive(event);
+                        // Bound parsing work per dispatch, even with continuous output.
+                        for event in events.try_iter().take(7) {
+                            view.receive(event);
+                        }
+                        cx.notify();
+                        matches!(view.status, Status::Exited(_) | Status::Failed(_))
+                    })
+                    .unwrap_or(true);
+                if done {
+                    break;
+                }
+                if !events.is_empty() {
+                    Timer::after(Duration::from_millis(1)).await;
+                }
+            }
+        }));
     }
 
-
-    pub fn process_output(&mut self) {
-        if let Some(pty) = &self.pty {
-            let output = pty.drain_output();
-            if !output.is_empty() {
-                self.process_bytes(&output);
+    fn receive(&mut self, event: PtyEvent) {
+        match event {
+            PtyEvent::Started(_) if self.status == Status::Starting => {
+                self.status = Status::Running
+            }
+            PtyEvent::Started(_) => (),
+            PtyEvent::Output(bytes) => self.process_bytes(&bytes),
+            PtyEvent::Exited(code) => {
+                self.pty = None;
+                self.status = Status::Exited(code);
+            }
+            PtyEvent::Failed(e) => {
+                self.pty = None;
+                self.status = Status::Failed(e);
             }
         }
     }
-
 
     fn process_bytes(&mut self, bytes: &[u8]) {
         let segments = self.parser.parse(bytes);
@@ -212,7 +175,6 @@ impl TerminalView {
             self.apply_segment(segment);
         }
     }
-
 
     fn apply_segment(&mut self, segment: ParsedSegment) {
         match segment {
@@ -256,52 +218,50 @@ impl TerminalView {
         }
     }
 
-
     pub fn send_input(&mut self, data: &[u8]) {
         if let Some(pty) = &mut self.pty {
-            let _ = pty.write(data);
+            if let Err(err) = pty.write(data) {
+                self.error = Some(err.into());
+            }
         }
     }
-
 
     pub fn send_str(&mut self, s: &str) {
         self.send_input(s.as_bytes());
     }
 
-
     pub fn resize(&mut self, cols: usize, rows: usize) {
         self.state.resize(cols, rows);
         if let Some(pty) = &mut self.pty {
-            let _ = pty.resize(cols as u16, rows as u16);
+            if let Err(err) = pty.resize(portable_pty::PtySize {
+                cols: cols as u16,
+                rows: rows as u16,
+                ..Default::default()
+            }) {
+                self.error = Some(err.into());
+            }
         }
     }
-
 
     pub fn scroll_up(&mut self, lines: usize) {
         self.state.scroll_viewport_up(lines);
     }
 
-
     pub fn scroll_down(&mut self, lines: usize) {
         self.state.scroll_viewport_down(lines);
     }
-
 
     pub fn scroll_to_bottom(&mut self) {
         self.state.scroll_to_bottom();
     }
 
-
     pub fn visible_line_count(&self) -> usize {
         self.state.rows()
     }
 
-
     pub fn total_line_count(&self) -> usize {
         self.state.total_lines()
     }
-
-
 
     pub fn visible_line_range(&self) -> (usize, usize) {
         let total_lines = self.state.total_lines();
@@ -317,17 +277,14 @@ impl TerminalView {
         (render_start, render_end)
     }
 
-
     pub fn virtualized_lines(&self) -> impl Iterator<Item = (usize, &crate::models::TerminalLine)> {
         let (start, end) = self.visible_line_range();
         (start..end).filter_map(move |idx| self.state.line(idx).map(|line| (idx, line)))
     }
 
-
     pub fn calculate_visible_rows(&self) -> usize {
         ((self.viewport_height - TERMINAL_PADDING * 2.0) / LINE_HEIGHT).floor() as usize
     }
-
 
     pub fn set_viewport_height(&mut self, height: f32) {
         self.viewport_height = height;
@@ -336,7 +293,6 @@ impl TerminalView {
             self.resize(self.state.cols(), rows);
         }
     }
-
 
     pub fn scroll_progress(&self) -> f32 {
         let max_offset = self.state.max_scroll_offset();
@@ -347,7 +303,6 @@ impl TerminalView {
         }
     }
 
-
     pub fn scrollbar_thumb_size(&self) -> f32 {
         let total = self.state.total_lines();
         let visible = self.state.rows();
@@ -357,7 +312,6 @@ impl TerminalView {
             (visible as f32 / total as f32).min(1.0)
         }
     }
-
 
     pub fn handle_key_down(
         &mut self,
@@ -533,7 +487,6 @@ impl TerminalView {
         self.reset_cursor_blink();
     }
 
-
     pub fn handle_scroll(
         &mut self,
         event: &ScrollWheelEvent,
@@ -555,7 +508,6 @@ impl TerminalView {
         }
     }
 
-
     pub fn handle_mouse_down(
         &mut self,
         event: &MouseDownEvent,
@@ -573,7 +525,6 @@ impl TerminalView {
         }
     }
 
-
     pub fn handle_mouse_move(
         &mut self,
         event: &MouseMoveEvent,
@@ -587,7 +538,6 @@ impl TerminalView {
         }
     }
 
-
     pub fn handle_mouse_up(
         &mut self,
         event: &MouseUpEvent,
@@ -599,7 +549,6 @@ impl TerminalView {
             cx.notify();
         }
     }
-
 
     fn position_from_mouse(&self, position: gpui::Point<gpui::Pixels>) -> (usize, usize) {
         let x = f32::from(position.x) - TERMINAL_PADDING;
@@ -613,7 +562,6 @@ impl TerminalView {
 
         (line, col)
     }
-
 
     fn is_position_selected(&self, line: usize, col: usize) -> bool {
         if let (Some(start), Some(end)) = (self.selection_start, self.selection_end) {
@@ -644,7 +592,6 @@ impl TerminalView {
             false
         }
     }
-
 
     pub fn get_selected_text(&self) -> Option<String> {
         let (start, end) = (self.selection_start?, self.selection_end?);
@@ -696,13 +643,11 @@ impl TerminalView {
         }
     }
 
-
     pub fn copy_selection(&self, cx: &mut Context<Self>) {
         if let Some(text) = self.get_selected_text() {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
     }
-
 
     pub fn paste_from_clipboard(&mut self, cx: &mut Context<Self>) {
         if let Some(item) = cx.read_from_clipboard() {
@@ -712,20 +657,17 @@ impl TerminalView {
         }
     }
 
-
     pub fn clear_selection(&mut self) {
         self.selection_start = None;
         self.selection_end = None;
         self.is_selecting = false;
     }
 
-
     pub fn has_selection(&self) -> bool {
         self.selection_start.is_some()
             && self.selection_end.is_some()
             && self.selection_start != self.selection_end
     }
-
 
     pub fn update_cursor_blink(&mut self) {
         let now = Instant::now();
@@ -737,12 +679,10 @@ impl TerminalView {
         }
     }
 
-
     pub fn reset_cursor_blink(&mut self) {
         self.cursor_blink_state = true;
         self.last_blink_time = Instant::now();
     }
-
 
     fn render_line(
         &self,
@@ -847,7 +787,6 @@ impl TerminalView {
             .children(spans)
     }
 
-
     fn cursor_absolute_line(&self) -> usize {
         let total = self.state.total_lines();
         let rows = self.state.rows();
@@ -863,31 +802,7 @@ impl Focusable for TerminalView {
 
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.process_output();
-
-        if self.is_visible && self.is_running() && !self.polling_started {
-            self.polling_started = true;
-            cx.spawn_in(window, async move |this, cx| loop {
-                Timer::after(Duration::from_millis(16)).await;
-
-                let should_continue = this
-                    .update(cx, |view, cx| {
-                        if !view.is_running() || !view.is_visible {
-                            view.polling_started = false;
-                            return false;
-                        }
-                        view.process_output();
-                        cx.notify();
-                        true
-                    })
-                    .unwrap_or(false);
-
-                if !should_continue {
-                    break;
-                }
-            })
-            .detach();
-
+        if std::mem::take(&mut self.focus_on_render) {
             window.focus(&self.focus_handle);
         }
 
@@ -897,10 +812,6 @@ impl Render for TerminalView {
         let header_bg = theme.bg_tertiary;
         let text_muted = theme.text_muted;
         let accent_color = theme.accent_primary;
-
-        if !self.is_visible {
-            return div().id("terminal-hidden").size_0();
-        }
 
         let (render_start, render_end) = self.visible_line_range();
         let cursor_line = self.cursor_absolute_line();
@@ -991,13 +902,34 @@ impl Render for TerminalView {
                                     String::new()
                                 },
                             ))
-                            .child(div().w(px(8.0)).h(px(8.0)).rounded_full().bg(
-                                if self.is_running() {
-                                    gpui::rgb(0x4ade80)
-                                } else {
-                                    gpui::rgb(0x8b7b6b)
-                                },
-                            )),
+                            .child(div().text_xs().text_color(text_muted).child(
+                                self.error.clone().unwrap_or_else(|| match &self.status {
+                                    Status::Exited(code) => format!("Exited ({code})"),
+                                    Status::Failed(e) => format!("Failed: {e}"),
+                                    state => format!("{state:?}"),
+                                }),
+                            ))
+                            .child(
+                                div()
+                                    .id("shell-action")
+                                    .cursor_pointer()
+                                    .text_sm()
+                                    .text_color(accent_color)
+                                    .child(match self.status {
+                                        Status::Running | Status::Starting => "Terminate",
+                                        Status::Stopping => "Stopping…",
+                                        _ => "Restart",
+                                    })
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        if view.pty.take().is_some() {
+                                            view.status = Status::Stopping;
+                                        } else {
+                                            view.start(cx);
+                                        }
+                                        window.focus(&view.focus_handle);
+                                        cx.notify();
+                                    })),
+                            ),
                     ),
             )
             .child(
@@ -1014,7 +946,6 @@ impl Render for TerminalView {
                             .p(px(TERMINAL_PADDING))
                             .font_family("JetBrains Mono")
                             .text_size(px(13.0))
-                            .on_key_down(cx.listener(Self::handle_key_down))
                             .child(
                                 div().flex().flex_col().children(
                                     (0..total_lines)
