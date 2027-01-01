@@ -31,6 +31,34 @@ impl PtyService {
         Self::spawn(None, path, size)
     }
 
+    pub fn start_profile(
+        path: PathBuf,
+        size: PtySize,
+        shell: Option<&std::path::Path>,
+        args: &[String],
+    ) -> io::Result<(Self, Receiver<PtyEvent>)> {
+        let Some(shell) = shell else {
+            if !args.is_empty() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Shell arguments require an explicit shell",
+                ));
+            }
+            return Self::start(path, size);
+        };
+        if !shell.is_absolute() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Shell path must be absolute",
+            ));
+        }
+        let mut cmd = CommandBuilder::new(shell);
+        cmd.args(args);
+        #[cfg(unix)]
+        cmd.env("SHELL", shell);
+        Self::spawn(Some(cmd), path, size)
+    }
+
     fn spawn(
         cmd: Option<CommandBuilder>,
         path: PathBuf,
@@ -334,6 +362,37 @@ mod tests {
                 other => panic!("{other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn profiles_reject_ambiguous_commands() {
+        for shell in [None, Some(std::path::Path::new("local"))] {
+            assert!(PtyService::start_profile(
+                std::env::temp_dir(),
+                PtySize::default(),
+                shell,
+                &["-i".into()]
+            )
+            .is_err());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn profile_preserves_argument_boundaries() {
+        let args = ["-c", "printf '%s' \"$1\"", "shell", "a b; $HOME"].map(String::from);
+        let (_pty, events) = PtyService::start_profile(
+            std::env::temp_dir(),
+            PtySize::default(),
+            Some(std::path::Path::new("/bin/sh")),
+            &args,
+        )
+        .unwrap();
+        assert!(matches!(
+            events.recv_timeout(Duration::from_secs(5)),
+            Ok(PtyEvent::Started(_))
+        ));
+        assert_eq!(finish(events), (0, "a b; $HOME".into()));
     }
 
     #[test]

@@ -37,15 +37,30 @@ pub struct GlobalSettings {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TerminalSettings {
+    pub shell: Option<std::path::PathBuf>,
+    pub shell_args: Vec<String>,
+    pub cursor: TerminalCursor,
     pub font_family: String,
     pub font_size: f32,
     pub line_height: f32,
     pub scrollback: usize,
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TerminalCursor {
+    #[default]
+    Block,
+    Beam,
+    Underline,
+}
+
 impl Default for TerminalSettings {
     fn default() -> Self {
         Self {
+            shell: None,
+            shell_args: Vec::new(),
+            cursor: TerminalCursor::Block,
             font_family: super::FONT_MONO.into(),
             font_size: 13.0,
             line_height: 1.4,
@@ -308,6 +323,13 @@ mod tests {
         json.as_object_mut().unwrap().remove("terminal");
         let legacy: GlobalSettings = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(legacy.terminal.scrollback, 10_000);
+        assert_eq!(legacy.terminal.cursor, TerminalCursor::Block);
+        assert!(legacy.terminal.shell.is_none());
+        let profile: TerminalSettings =
+            serde_json::from_str(r#"{"cursor":"beam","shell":"/bin/sh","shell_args":["-i"]}"#)
+                .unwrap();
+        assert_eq!(profile.cursor, TerminalCursor::Beam);
+        assert_eq!(profile.shell_args, ["-i"]);
         json["terminal"] = serde_json::json!({"font_size": 18});
         let custom: GlobalSettings = serde_json::from_value(json).unwrap();
         assert_eq!(custom.terminal.font_size, 18.0);

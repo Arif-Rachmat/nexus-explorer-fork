@@ -74,7 +74,7 @@ impl TerminalView {
         let height = (font_size * settings.line_height.clamp(1.0, 3.0))
             .max(system.ascent(id, font_size) + system.descent(id, font_size).abs());
         Self {
-            engine: TerminalEngine::new(PtySize::default(), settings.scrollback),
+            engine: TerminalEngine::new(PtySize::default(), settings),
             directory: PathBuf::new(),
             size: PtySize::default(),
             bounds: Bounds::default(),
@@ -117,7 +117,13 @@ impl TerminalView {
         ) {
             return;
         }
-        let (pty, events) = match PtyService::start(self.directory.clone(), self.size) {
+        let settings = &cx.global::<GlobalSettings>().terminal;
+        let (pty, events) = match PtyService::start_profile(
+            self.directory.clone(),
+            self.size,
+            settings.shell.as_deref(),
+            &settings.shell_args,
+        ) {
             Ok(session) => session,
             Err(e) => {
                 self.status = Status::Failed(e.to_string());
@@ -128,8 +134,7 @@ impl TerminalView {
         self.sync_timer = None;
         self.status = Status::Starting;
         self.error = None;
-        self.engine =
-            TerminalEngine::new(self.size, cx.global::<GlobalSettings>().terminal.scrollback);
+        self.engine = TerminalEngine::new(self.size, settings);
         self.is_selecting = false;
         // The task owns this session's only receiver. Dropping the view cancels
         // it, even if the worker has yet to spawn the shell.

@@ -1,4 +1,6 @@
 //! Headless VT state. The PTY owns processes, this module only consumes bytes.
+use super::{TerminalCursor, TerminalSettings};
+use alacritty_terminal::vte::ansi::CursorShape;
 use alacritty_terminal::{
     event::{Event, EventListener},
     term::{test::TermSize, Config, Osc52, TermMode},
@@ -28,12 +30,17 @@ pub(crate) struct TerminalEngine {
 }
 
 impl TerminalEngine {
-    pub fn new(size: PtySize, history: usize) -> Self {
+    pub fn new(size: PtySize, settings: &TerminalSettings) -> Self {
         let (sender, events) = flume::unbounded();
-        let config = Config {
+        let mut config = Config {
             osc52: Osc52::Disabled,
-            scrolling_history: history.min(100_000),
+            scrolling_history: settings.scrollback.min(100_000),
             ..Config::default()
+        };
+        config.default_cursor_style.shape = match settings.cursor {
+            TerminalCursor::Block => CursorShape::Block,
+            TerminalCursor::Beam => CursorShape::Beam,
+            TerminalCursor::Underline => CursorShape::Underline,
         };
         Self {
             term: Term::new(config, &dimensions(size), Listener(sender)),
@@ -99,7 +106,27 @@ mod tests {
     };
 
     fn engine() -> TerminalEngine {
-        TerminalEngine::new(PtySize::default(), 10)
+        TerminalEngine::new(
+            PtySize::default(),
+            &TerminalSettings {
+                scrollback: 10,
+                ..Default::default()
+            },
+        )
+    }
+
+    #[test]
+    fn applications_can_override_default_cursor() {
+        let mut vt = TerminalEngine::new(
+            PtySize::default(),
+            &TerminalSettings {
+                cursor: TerminalCursor::Beam,
+                ..Default::default()
+            },
+        );
+        assert_eq!(vt.term.cursor_style().shape, CursorShape::Beam);
+        vt.advance(b"\x1b[4 q");
+        assert_eq!(vt.term.cursor_style().shape, CursorShape::Underline);
     }
 
     #[test]
